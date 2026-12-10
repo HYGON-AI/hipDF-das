@@ -1949,11 +1949,6 @@ if(CMAKE_HIP_ARCHITECTURES STREQUAL "gfx938")
   # Select OneSweep earlier for large INT32 sorted-order indices on BW1101.
   set_property(SOURCE src/sort/sorted_order_radix.cu APPEND PROPERTY
                COMPILE_DEFINITIONS CUDF_INT32_RADIX_MERGE_LIMIT=524288)
-  if(CUDF_ENABLE_FAILING_OPTIMIZATION_WORKAROUNDS)
-    # Keep DTK Clang 17 from spending unbounded time optimizing this kernel.
-    set_property(SOURCE src/groupby/streaming_groupby/insert_subsequent.cu APPEND
-                 PROPERTY COMPILE_OPTIONS -O0)
-  endif()
 endif()
 add_library(cudf::cudf ALIAS cudf)
 
@@ -2319,29 +2314,11 @@ set(CPACK_PACKAGING_INSTALL_PREFIX
 )
 include(CPack)
 
-option(CUDF_DTK_LOW_OPT_SORT "Use bounded optimization for DTK gfx936/gfx938 sort kernels" OFF)
-if(CUDF_DTK_LOW_OPT_SORT AND CMAKE_HIP_ARCHITECTURES MATCHES "^gfx93[68]$")
-  set_property(SOURCE src/sort/is_sorted.cu src/sort/sort.cu src/sort/stable_sort.cu APPEND PROPERTY COMPILE_OPTIONS -O0)
-endif()
 if(CMAKE_HIP_ARCHITECTURES MATCHES "^gfx93[68]$")
   # DTK's unoptimized table-membership kernels can miss matches or fault on nested rows.
   set_property(SOURCE src/search/contains_table.cu
                       src/search/contains_table_impl_nested.cu
                APPEND PROPERTY COMPILE_OPTIONS -O2)
-endif()
-if(CUDF_ENABLE_FAILING_OPTIMIZATION_WORKAROUNDS AND CMAKE_HIP_ARCHITECTURES STREQUAL "gfx936")
-  set_property(SOURCE src/groupby/streaming_groupby/insert_first.cu
-                      src/groupby/streaming_groupby/insert_subsequent.cu
-                      src/groupby/streaming_groupby/insert_subsequent_nested.cu
-               APPEND PROPERTY COMPILE_OPTIONS -O0)
-  # Limit expensive DTK Clang optimization of large gfx936 template instantiations.
-  set_property(SOURCE src/groupby/sort/sort_helper.cu
-                      src/reductions/product.cu
-                      src/reductions/sum.cu
-                      src/reductions/sum_of_squares.cu
-                      src/reductions/unique_count.cu
-                      src/reductions/unique_count_column.cu
-               APPEND PROPERTY COMPILE_OPTIONS -O0)
 endif()
 
 set(CUDF_DTK_LINK_WRAPPER "" CACHE FILEPATH "Optional host linker launcher for the DTK build")

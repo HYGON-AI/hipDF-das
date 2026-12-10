@@ -36,7 +36,6 @@ cmake -S "$HIPDF_SOURCE/cpp" -B "build-$arch" -G Ninja \
   -DCUDF_USE_WARPSIZE_32=OFF \
   -DCUDF_USE_SYSTEM_HIPCOMP=ON \
   -Dhipcomp_DIR=/opt/dtk/lib/cmake/hipcomp \
-  -DCUDF_DTK_LOW_OPT_SORT=ON \
   -DCPM_cuco_SOURCE="$HIPCOLLECTIONS_SOURCE" \
   "-DCUDF_DTK_JIT_FLAGS=--gpu-architecture=$arch;--rocm-device-lib-path=/opt/dtk/dcc/dccgcn/bitcode"
 cmake --build "build-$arch" --target cudf
@@ -54,8 +53,7 @@ architecture guard. The gfx936 build isolates common SUM and row deduplication
 kernel instantiations to preserve optimization. Both targets compile table
 membership kernels with optimization enabled. On gfx936, table membership
 uses scalar probing for nested rows, and hash GroupBy uses the global-memory
-aggregation path for nested keys. Where the Clang workaround is
-enabled, a small set of template-heavy translation units uses lower optimization.
+aggregation path for nested keys.
 
 ## Validated configurations
 
