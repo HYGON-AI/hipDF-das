@@ -18,9 +18,12 @@
 #include <cudf/detail/groupby/sort_helper.hpp>
 #include <cudf/detail/tdigest/tdigest.hpp>
 #include <cudf/detail/unary.hpp>
+#include <cudf/detail/utilities/vector_factories.hpp>
 #include <cudf/dictionary/dictionary_column_view.hpp>
 #include <cudf/groupby.hpp>
 #include <cudf/lists/detail/stream_compaction.hpp>
+#include <cudf/null_mask.hpp>
+#include <cudf/reduction.hpp>
 #include <cudf/table/table.hpp>
 #include <cudf/table/table_view.hpp>
 #include <cudf/types.hpp>
@@ -28,6 +31,7 @@
 
 #include <rmm/cuda_stream_view.hpp>
 
+#include <algorithm>
 #include <memory>
 #include <unordered_map>
 #include <utility>
@@ -132,6 +136,38 @@ template <>
 void aggregate_result_functor::operator()<aggregation::SUM>(aggregation const& agg)
 {
   if (cache.has_result(values, agg)) return;
+
+#ifdef __HIP_PLATFORM_AMD__
+  // Segmented reduction expects a nullable input's mask to start at its first row.
+  if (helper.is_presorted() && values.type().id() == type_id::INT64 &&
+      values.size() >= (1 << 20) && (values.offset() == 0 || !values.nullable())) {
+    auto const& offsets   = helper.group_offsets(stream);
+    auto const num_groups = helper.num_groups(stream);
+    if (num_groups >= 64 && num_groups <= 1024 && values.size() / num_groups >= 1024) {
+      // Reuse group boundaries for large runs. Keep the row-parallel reduction for skewed groups.
+      auto const max_run = 2 * (values.size() / num_groups);
+      auto const bounds  = cudf::detail::make_host_vector(offsets, stream);
+      auto const skewed  = std::adjacent_find(bounds.begin(), bounds.end(),
+                                             [max_run](auto begin, auto end) {
+                                               return end - begin > max_run;
+                                             });
+      if (skewed == bounds.end()) {
+        auto result = cudf::segmented_reduce(values,
+                                             device_span<size_type const>{offsets},
+                                             *make_sum_aggregation<segmented_reduce_aggregation>(),
+                                             values.type(),
+                                             null_policy::EXCLUDE,
+                                             stream,
+                                             mr);
+        if (values.has_nulls() && !result->nullable()) {
+          result->set_null_mask(create_null_mask(num_groups, mask_state::ALL_VALID, stream, mr), 0);
+        }
+        cache.add_result(values, agg, std::move(result));
+        return;
+      }
+    }
+  }
+#endif
 
   cache.add_result(
     values,

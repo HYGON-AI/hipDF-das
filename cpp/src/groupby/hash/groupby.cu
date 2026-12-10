@@ -36,7 +36,9 @@
 
 #include <rmm/cuda_stream_view.hpp>
 
+#include <cstdint>
 #include <memory>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -44,25 +46,29 @@ namespace cudf::groupby::detail::hash {
 namespace {
 
 #ifdef CUDF_GFX938_SINGLE_GROUP_SUM
-bool has_one_fp64_key(column_view const& column, rmm::cuda_stream_view stream)
+template <typename Key>
+bool has_one_key(column_view const& column, rmm::cuda_stream_view stream)
 {
-  auto const* keys = column.begin<double>();
+  auto const* keys = column.begin<Key>();
   // A short prefix rejects ordinary mixed groups before allocating reduction scratch.
   // Matching the prefix never suffices: the device reduction below still verifies every row.
-  double prefix[8];
+  Key prefix[8];
   CUDF_CUDA_TRY(cudaMemcpyAsync(
     prefix, keys, sizeof(prefix), cudaMemcpyDeviceToHost, stream.value()));
   stream.synchronize();
   if (!std::all_of(std::begin(prefix) + 1, std::end(prefix),
-                   [&](double value) { return value == prefix[0]; })) {
+                   [&](Key value) { return value == prefix[0]; })) {
     return false;
   }
 
-  auto const matches_first = [keys] __device__(double value) {
-    // Leave NaN keys and mixed signed zeroes to the row hash/equality implementation.
-    auto const first = keys[0];
-    return value == first &&
-           cuda::std::bit_cast<uint64_t>(value) == cuda::std::bit_cast<uint64_t>(first);
+  auto const matches_first = [first = prefix[0]] __device__(Key value) {
+    if constexpr (std::is_same_v<Key, double>) {
+      // Leave NaN keys and mixed signed zeroes to the row hash/equality implementation.
+      return value == first &&
+             cuda::std::bit_cast<std::uint64_t>(value) == cuda::std::bit_cast<std::uint64_t>(first);
+    } else {
+      return value == first;
+    }
   };
   auto const matches = rocprim::make_transform_iterator(keys, matches_first);
   auto const all     = [] __device__(bool left, bool right) { return left && right; };
@@ -94,17 +100,24 @@ std::unique_ptr<table> dispatch_groupby(table_view const& keys,
                                         rmm::device_async_resource_ref mr)
 {
 #ifdef CUDF_GFX938_SINGLE_GROUP_SUM
-  // For large, potentially uniform FP64 keys, proving equality is cheaper than
+  // For large, potentially uniform primitive keys, proving equality is cheaper than
   // allocating a hash table sized for the input and then extracting its single key.
   if (keys.num_rows() >= (1 << 20) && keys.num_columns() == 1 && requests.size() == 1 &&
       requests.front().aggregations.size() == 1 &&
-      requests.front().aggregations.front()->kind == aggregation::SUM &&
-      is_floating_point(requests.front().values.type()) &&
-      keys.column(0).type().id() == type_id::FLOAT64 && !keys.column(0).nullable()) {
-    if (has_one_fp64_key(keys.column(0), stream)) {
-      auto const& request = requests.front();
+      requests.front().aggregations.front()->kind == aggregation::SUM && !keys.column(0).nullable()) {
+    auto const& request = requests.front();
+    auto const keys_col = keys.column(0);
+    auto const key_type = keys_col.type().id();
+    auto const val_type = request.values.type();
+    auto const uniform =
+      (key_type == type_id::FLOAT64 && is_floating_point(val_type) &&
+       has_one_key<double>(keys_col, stream)) ||
+      (key_type == type_id::INT32 && val_type.id() == type_id::INT32 &&
+       has_one_key<std::int32_t>(keys_col, stream));
+    if (uniform) {
+      auto const output_type = cudf::detail::target_type(val_type, aggregation::SUM);
       cache->add_result(request.values, *request.aggregations.front(),
-                        single_group_sum(request.values, stream, mr));
+                        single_group_sum(request.values, output_type, stream, mr));
       return std::make_unique<table>(cudf::detail::slice(keys, {0, 1}, stream).front(), stream, mr);
     }
   }

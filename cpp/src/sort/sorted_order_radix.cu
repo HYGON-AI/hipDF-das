@@ -165,8 +165,12 @@ struct sorted_order_radix_fn {
     if constexpr (std::is_same_v<T, int32_t>) {
       if (n > CUDF_INT32_RADIX_MERGE_LIMIT) {
         constexpr size_type small_onesweep_limit = 1 << 20;
+        constexpr size_type large_onesweep_threshold = 1 << 22;
         if (n <= small_onesweep_limit) {
           sort_with_row_indices<gfx938_int32_order_config<8>>(d_in, dv_out, n, ascending, stream);
+        } else if (n >= large_onesweep_threshold) {
+          sort_with_row_indices<gfx938_int32_order_config<16>, true>(
+            d_in, dv_out, n, ascending, stream);
         } else {
           sort_with_row_indices<gfx938_int32_order_config<12>, true>(
             d_in, dv_out, n, ascending, stream);

@@ -493,6 +493,26 @@ std::unique_ptr<column> contains_fn(strings_column_view const& strings,
   return results;
 }
 
+template <size_type Width>
+std::unique_ptr<column> contains_short_target(strings_column_view const& strings,
+                                               string_scalar const& target,
+                                               rmm::cuda_stream_view stream,
+                                               rmm::device_async_resource_ref mr)
+{
+  auto const matches = [] __device__(string_view text, string_view needle) {
+    for (size_type i = 0; i <= text.size_bytes() - Width; ++i) {
+      auto equal = true;
+#pragma unroll
+      for (size_type j = 0; j < Width; ++j) {
+        equal &= text.data()[i + j] == needle.data()[j];
+      }
+      if (equal) { return true; }
+    }
+    return false;
+  };
+  return contains_fn(strings, target, matches, stream, mr);
+}
+
 /**
  * @brief Utility to return a bool column indicating the presence of
  * a string targets[i] in strings[i].
@@ -564,6 +584,14 @@ std::unique_ptr<column> contains(strings_column_view const& input,
       ((input.chars_size(stream) / (input.size() - input.null_count())) >
        AVG_CHAR_BYTES_THRESHOLD)) {
     return contains_warp_parallel(input, target, stream, mr);
+  }
+
+  switch (target.size()) {
+    case 1: return contains_short_target<1>(input, target, stream, mr);
+    case 2: return contains_short_target<2>(input, target, stream, mr);
+    case 3: return contains_short_target<3>(input, target, stream, mr);
+    case 4: return contains_short_target<4>(input, target, stream, mr);
+    default: break;
   }
 
   // benchmark measurements showed this to be faster for smaller strings
