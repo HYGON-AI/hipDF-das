@@ -62,14 +62,15 @@ std::pair<rmm::device_uvector<size_type>, bool> compute_single_pass_aggs(
   host_span<aggregation_request const> requests,
   cudf::detail::result_cache* cache,
   rmm::cuda_stream_view stream,
-  rmm::device_async_resource_ref mr)
+  rmm::device_async_resource_ref mr,
+  std::optional<rmm::device_async_resource_ref> async_scratch)
 {
+  auto const scratch_mr = async_scratch.value_or(cudf::get_current_device_resource_ref());
   // Collect the single-pass aggregations that can be processed in this function.
   // The compound aggregations that require multiple passes will be handled separately later on.
   auto const [values, agg_kinds, aggs, is_agg_intermediate, has_compound_aggs] =
     extract_single_pass_aggs(requests, stream);
-  auto const d_agg_kinds = cudf::detail::make_device_uvector_async(
-    agg_kinds, stream, cudf::get_current_device_resource_ref());
+  auto const d_agg_kinds = cudf::detail::make_device_uvector_async(agg_kinds, stream, scratch_mr);
   auto const num_rows = values.num_rows();
 
   // Performs naive global memory aggregations when the workload is not compatible with shared
@@ -78,7 +79,8 @@ std::pair<rmm::device_uvector<size_type>, bool> compute_single_pass_aggs(
   // present.
   auto const run_aggs_by_global_mem_kernel = [&] {
     auto [agg_results, unique_key_indices] = compute_global_memory_aggs(
-      row_bitmask, values, global_set, agg_kinds, d_agg_kinds, is_agg_intermediate, stream, mr);
+      row_bitmask, values, global_set, agg_kinds, d_agg_kinds, is_agg_intermediate, stream, mr,
+      async_scratch);
     finalize_output(values, aggs, agg_results, cache, stream);
     return std::pair{std::move(unique_key_indices), has_compound_aggs};
   };
@@ -111,22 +113,22 @@ std::pair<rmm::device_uvector<size_type>, bool> compute_single_pass_aggs(
   if (!can_use_shared_mem_kernel) { return run_aggs_by_global_mem_kernel(); }
 
   // Maps from the global row index of the input table to its block-wise rank.
-  rmm::device_uvector<size_type> local_mapping_indices(num_rows, stream);
+  rmm::device_uvector<size_type> local_mapping_indices(num_rows, stream, scratch_mr);
   // Maps from the block-wise rank to the row index of result table.
   rmm::device_uvector<size_type> global_mapping_indices(grid_size * GROUPBY_CARDINALITY_THRESHOLD,
-                                                        stream);
+                                                        stream, scratch_mr);
   // Initialize it with a sentinel value, so later we can identify which ones are unused and which
   // ones need to be updated.
   thrust::uninitialized_fill(
-    rmm::exec_policy_nosync(stream, cudf::get_current_device_resource_ref()),
+    rmm::exec_policy_nosync(stream, scratch_mr),
     global_mapping_indices.begin(),
     global_mapping_indices.end(),
     cudf::detail::CUDF_SIZE_TYPE_SENTINEL);
   // Compute the cardinality (the number of unique keys) encounter by each thread block.
-  rmm::device_uvector<size_type> block_cardinality(grid_size, stream);
+  rmm::device_uvector<size_type> block_cardinality(grid_size, stream, scratch_mr);
 
   // Flag indicating whether a global memory aggregation fallback is required or not.
-  rmm::device_scalar<cuda::std::atomic_flag> needs_global_memory_fallback(stream);
+  rmm::device_scalar<cuda::std::atomic_flag> needs_global_memory_fallback(stream, scratch_mr);
   CUDF_CUDA_TRY(cudaMemsetAsync(
     needs_global_memory_fallback.data(), 0, sizeof(cuda::std::atomic_flag), stream.value()));
 
@@ -154,7 +156,7 @@ std::pair<rmm::device_uvector<size_type>, bool> compute_single_pass_aggs(
   }();
   if (needs_fallback) { return run_aggs_by_global_mem_kernel(); }
 
-  auto unique_keys = extract_populated_keys(global_set, num_rows, stream, mr);
+  auto unique_keys = extract_populated_keys(global_set, num_rows, stream, async_scratch.value_or(mr));
 
 #ifdef CUDF_GFX938_SINGLE_GROUP_SUM
   // A single populated key and no excluded rows make this SUM a whole-column reduction.
@@ -171,10 +173,9 @@ std::pair<rmm::device_uvector<size_type>, bool> compute_single_pass_aggs(
 
   // Now, update the target indices for computing aggregations using the shared memory kernel.
   {
-    auto key_transform_map = compute_key_transform_map(
-      num_rows, unique_keys, stream, cudf::get_current_device_resource_ref());
+    auto key_transform_map = compute_key_transform_map(num_rows, unique_keys, stream, scratch_mr);
     thrust::for_each_n(
-      rmm::exec_policy_nosync(stream, cudf::get_current_device_resource_ref()),
+      rmm::exec_policy_nosync(stream, scratch_mr),
       cuda::counting_iterator<cudf::size_type>{0},
       grid_size * GROUPBY_BLOCK_SIZE,
       [key_transform_map      = key_transform_map.begin(),
