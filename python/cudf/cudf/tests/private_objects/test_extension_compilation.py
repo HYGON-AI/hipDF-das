@@ -75,9 +75,7 @@ def test_compile_masked_unary(op, ty):
     def func(x):
         return op(x)
 
-    # NOTE(HIP/AMD): Setting arch
-    cc = "gfx90a"  # CUDA: cc = (7, 5)
-    ptx, resty = compile_ptx(func, (MaskedType(ty),), cc=cc, device=True)
+    ptx, resty = compile_ptx(func, (MaskedType(ty),), device=True)
 
 
 @pytest.mark.parametrize("op", arith_ops)
@@ -129,14 +127,12 @@ def test_compile_arith_masked_vs_constant(op, ty, constant):
     def func(x):
         return op(x, constant)
 
-    # NOTE(HIP/AMD): Setting arch
-    cc = "gfx90a"  # CUDA: cc = (7, 5)
-    ptx, resty = compile_ptx(func, (MaskedType(ty),), cc=cc, device=True)
+    ptx, resty = compile_ptx(func, (MaskedType(ty),), device=True)
 
     assert isinstance(resty, MaskedType)
 
     # Check that the masked typing matches that of the unmasked typing
-    um_ptx, um_resty = compile_ptx(func, (ty,), cc=cc, device=True)
+    um_ptx, um_resty = compile_ptx(func, (ty,), device=True)
     assert resty.value_type == um_resty
 
 
@@ -147,9 +143,7 @@ def test_compile_arith_constant_vs_masked(op, ty, constant):
     def func(x):
         return op(constant, x)
 
-    # NOTE(HIP/AMD): Setting arch
-    cc = "gfx90a"  # CUDA: cc = (7, 5)
-    ptx, resty = compile_ptx(func, (MaskedType(ty),), cc=cc, device=True)
+    ptx, resty = compile_ptx(func, (MaskedType(ty),), device=True)
 
     assert isinstance(resty, MaskedType)
 
@@ -160,9 +154,7 @@ def test_compile_arith_masked_vs_na(op, ty):
     def func(x):
         return op(x, NA)
 
-    # NOTE(HIP/AMD): Setting arch
-    cc = "gfx90a"  # CUDA: cc = (7, 5)
-    ptx, resty = compile_ptx(func, (MaskedType(ty),), cc=cc, device=True)
+    ptx, resty = compile_ptx(func, (MaskedType(ty),), device=True)
 
     assert isinstance(resty, MaskedType)
 
@@ -173,9 +165,7 @@ def test_compile_arith_na_vs_masked(op, ty):
     def func(x):
         return op(NA, x)
 
-    # NOTE(HIP/AMD): Setting arch
-    cc = "gfx90a"  # CUDA: cc = (7, 5)
-    ptx, resty = compile_ptx(func, (MaskedType(ty),), cc=cc, device=True)
+    ptx, resty = compile_ptx(func, (MaskedType(ty),), device=True)
 
 
 @pytest.mark.parametrize("op", ops)
@@ -190,9 +180,6 @@ def test_compile_arith_masked_ops(
     def func(x, y):
         return op(x, y)
 
-    # NOTE(HIP/AMD): Setting arch
-    cc = "gfx90a"  # CUDA: cc = (7, 5)
-
     ty1 = from_dtype(np.dtype(numeric_types_as_str))
     ty2 = from_dtype(np.dtype(numeric_types_as_str2))
 
@@ -201,7 +188,7 @@ def test_compile_arith_masked_ops(
     if masked[1]:
         ty2 = MaskedType(ty2)
 
-    ptx, resty = compile_ptx(func, (ty1, ty2), cc=cc, device=True)
+    ptx, resty = compile_ptx(func, (ty1, ty2), device=True)
 
 
 def func_x_is_na(x):
