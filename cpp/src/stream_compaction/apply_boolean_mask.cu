@@ -77,6 +77,13 @@ struct filter_mask_view {
   __device__ unsigned selected(cudf::size_type row) const noexcept
   {
     unsigned bits = 0;
+    if (validity == nullptr && row <= rows - items_per_thread) {
+#pragma unroll
+      for (int j = 0; j < items_per_thread; ++j) {
+        bits |= static_cast<unsigned>(values[row + j] == retain) << j;
+      }
+      return bits;
+    }
 #pragma unroll
     for (int j = 0; j < items_per_thread; ++j) {
       auto const i = row + j;
@@ -105,17 +112,27 @@ __global__ void __launch_bounds__(filter_threads)
 {
   using scan = hipcub::BlockScan<cudf::size_type, filter_threads>;
   __shared__ typename scan::TempStorage storage;
-  __shared__ cudf::size_type base;
-  if (threadIdx.x == 0) { base = 0; }
-  __syncthreads();
-  for (cudf::size_type chunk = 0; chunk < tiles; chunk += filter_threads) {
-    auto const i = chunk + static_cast<cudf::size_type>(threadIdx.x);
-    auto const count = i < tiles ? counts[i] : 0;
+  // Scan one subtotal per thread, then expand the local offsets in registers.
+  // ExclusiveSum supplies the same chunk total to every thread.
+  constexpr int tiles_per_thread = 8;
+  cudf::size_type base           = 0;
+  for (cudf::size_type chunk = 0; chunk < tiles; chunk += filter_threads * tiles_per_thread) {
+    auto const i = chunk + static_cast<cudf::size_type>(threadIdx.x) * tiles_per_thread;
+    cudf::size_type values[tiles_per_thread];
+    cudf::size_type count = 0;
+#pragma unroll
+    for (int j = 0; j < tiles_per_thread; ++j) {
+      values[j] = i + j < tiles ? counts[i + j] : 0;
+      count += values[j];
+    }
     cudf::size_type prefix, total;
     scan(storage).ExclusiveSum(count, prefix, total);
-    if (i < tiles) { counts[i] = base + prefix; }
-    __syncthreads();
-    if (threadIdx.x == 0) { base += total; }
+#pragma unroll
+    for (int j = 0; j < tiles_per_thread; ++j) {
+      if (i + j < tiles) { counts[i + j] = base + prefix; }
+      prefix += values[j];
+    }
+    base += total;
     __syncthreads();
   }
   if (threadIdx.x == 0) { counts[tiles] = base; }
@@ -141,7 +158,9 @@ __global__ void __launch_bounds__(filter_threads)
 #pragma unroll
   for (int j = 0; j < items_per_thread; ++j) {
     if ((bits & (1u << j)) != 0) {
-      for (int c = 0; c < cols.count; ++c) {
+#pragma unroll
+      for (int c = 0; c < max_fused_columns; ++c) {
+        if (c >= cols.count) { break; }
         memcpy(cols.dest[c] + static_cast<size_t>(pos) * sizeof(int32_t),
                cols.source[c] + static_cast<size_t>(first + j) * sizeof(int32_t),
                sizeof(int32_t));
