@@ -48,6 +48,8 @@
 #include <cuda/std/utility>
 #include <thrust/for_each.h>
 
+#include <limits>
+
 namespace cudf {
 namespace strings {
 namespace detail {
@@ -147,7 +149,9 @@ rmm::device_buffer join_strings_bytes(strings_column_view const& input,
 
   auto d_strings = column_device_view::create(input.parent(), stream);
   auto const join = join_base_fn{*d_strings, d_separator, d_narep, terminate_last_row};
-  if ((input.size() == input.null_count()) ||
+  // The gather path interleaves each row with a separator in a single column.
+  if (input.size() > std::numeric_limits<size_type>::max() / 2 ||
+      (input.size() == input.null_count()) ||
       ((input.chars_size(stream) / (input.size() - input.null_count())) <=
        AVG_CHAR_BYTES_THRESHOLD)) {
     return std::get<1>(make_strings_children(join_fn{join}, input.size(), stream, mr)).release();
