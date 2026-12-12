@@ -16,6 +16,9 @@
 #include <cudf/sorting.hpp>
 #include <cudf/table/table_view.hpp>
 
+#include <cstdint>
+#include <vector>
+
 using namespace cudf::test::iterators;
 
 namespace {
@@ -164,6 +167,40 @@ TYPED_TEST(groupby_sum_test, dictionary)
 }
 
 struct overflow_test : public cudf::test::BaseFixture {};
+
+TEST_F(overflow_test, IntegerSumWithGapsAndCancellation)
+{
+  using ints  = cudf::test::fixed_width_column_wrapper<int32_t>;
+  using longs = cudf::test::fixed_width_column_wrapper<int64_t>;
+
+  constexpr int32_t rows = (1 << 20) + 4;
+  std::vector<int32_t> keys(rows, INT32_MIN);
+  std::vector<int32_t> vals(rows, INT32_MAX);
+  for (int32_t i = 0; i < rows; i += 4) {
+    keys[i]     = INT32_MIN + 127;
+    keys[i + 1] = INT32_MIN + 127;
+    vals[i]     = INT32_MIN;
+    vals[i + 1] = INT32_MIN;
+    vals[i + 3] = -INT32_MAX;
+  }
+  auto const input = ints(vals.begin(), vals.end());
+  auto const check = [&](auto const& expected_keys, auto const& expected_vals) {
+    test_single_agg(ints(keys.begin(), keys.end()),
+                    input,
+                    expected_keys,
+                    expected_vals,
+                    cudf::make_sum_aggregation<cudf::groupby_aggregation>());
+  };
+
+  auto constexpr large_sum = int64_t{INT32_MIN} * (rows / 2);
+  check(ints{INT32_MIN, INT32_MIN + 127}, longs{int64_t{0}, large_sum});
+
+  // One distant key after a dense prefix makes direct addressing unsuitable.
+  keys.back() = INT32_MAX;
+  check(ints{INT32_MIN, INT32_MIN + 127, INT32_MAX},
+        longs{int64_t{INT32_MAX}, large_sum, -int64_t{INT32_MAX}});
+}
+
 TEST_F(overflow_test, overflow_integer)
 {
   using int32_col = cudf::test::fixed_width_column_wrapper<int32_t>;
