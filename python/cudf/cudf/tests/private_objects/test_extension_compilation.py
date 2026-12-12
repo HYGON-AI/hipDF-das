@@ -5,13 +5,12 @@
 import operator
 
 import cupy as cp
+import numba.hip
 import numpy as np
 import pytest
 
 # NOTE(HIP/AMD): pose numba.hip as numba.cuda before importing from numba.cuda,
 # so cuda/compile_ptx resolve to numba-hip's (correctly-initialized target ctx).
-import numba.hip
-
 numba.hip.pose_as_cuda()
 from numba import cuda, types  # noqa: E402
 from numba.cuda import compile_ptx  # noqa: E402
