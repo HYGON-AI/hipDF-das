@@ -1805,7 +1805,7 @@ target_link_libraries(
 # (find_dependency calls, global targets) is merged into cudf-exports.
 set(_absorbed_deps rmm rapids_logger)
 foreach(_dep IN LISTS _absorbed_deps)
-  set(_${_dep}_link ${_dep}::${_dep})
+  set(_${_dep}_link_args PUBLIC ${_dep}::${_dep})
 endforeach()
 if(BUILD_SHARED_LIBS)
   # When rmm is a static library being absorbed via whole-archive, strip nvtx3 from its public
@@ -1828,9 +1828,11 @@ if(BUILD_SHARED_LIBS)
       continue()
     endif()
 
-    # Wrap with WHOLE_ARCHIVE + BUILD_INTERFACE so the static lib is absorbed into libcudf.so and
-    # hidden from the installed interface.
-    set(_${_dep}_link $<BUILD_INTERFACE:$<LINK_LIBRARY:WHOLE_ARCHIVE,${_dep}::${_dep}>>)
+    # Only libcudf absorbs the entire archive. Build-tree consumers need the dependency's
+    # headers and ordinary link interface, including when building Python extension modules.
+    set(_${_dep}_link_args
+        PRIVATE $<BUILD_INTERFACE:$<LINK_LIBRARY:WHOLE_ARCHIVE,${_dep}::${_dep}>>
+        INTERFACE $<BUILD_INTERFACE:${_dep}::${_dep}>)
 
     # Promote the absorbed library's public transitive deps into cudf's public interface. Filter out
     # deps that are themselves absorbed — they are already linked via whole-archive. Also filter
@@ -1872,7 +1874,7 @@ if(BUILD_SHARED_LIBS)
     endforeach()
   endforeach()
 endif()
-target_link_libraries(cudf PUBLIC ${_rapids_logger_link} ${_rmm_link})
+target_link_libraries(cudf ${_rapids_logger_link_args} ${_rmm_link_args})
 
 # Add Conda library, and include paths if specified
 if(TARGET conda_env)
