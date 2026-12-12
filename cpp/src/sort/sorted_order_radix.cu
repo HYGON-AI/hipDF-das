@@ -39,12 +39,10 @@
 
 #ifdef __HIP_PLATFORM_AMD__
 #include <hipcub/device/device_radix_sort.hpp>
-#ifdef CUDF_INT32_RADIX_MERGE_LIMIT
 #include <cudf/detail/utilities/integer_utils.hpp>
 #include <rmm/aligned.hpp>
 #include <rocprim/device/device_radix_sort.hpp>
 #include <rocprim/iterator/counting_iterator.hpp>
-#endif
 #include <rocprim/rocprim_version.hpp>
 #include <rocprim/types/tuple.hpp>
 #else
@@ -99,7 +97,8 @@ struct float_to_pair_and_seq {
   }
 };
 
-#if defined(__HIP_PLATFORM_AMD__) && defined(CUDF_INT32_RADIX_MERGE_LIMIT)
+#ifdef __HIP_PLATFORM_AMD__
+#ifdef CUDF_INT32_RADIX_MERGE_LIMIT
 template <unsigned int ItemsPerThread>
 using gfx938_int32_order_config = rocprim::radix_sort_config<
   rocprim::default_config,
@@ -109,8 +108,9 @@ using gfx938_int32_order_config = rocprim::radix_sort_config<
                                        8,
                                        rocprim::block_radix_rank_algorithm::match>,
   CUDF_INT32_RADIX_MERGE_LIMIT>;
+#endif
 
-template <typename Config = rocprim::default_config, bool CombineBuffers = false, typename T>
+template <typename Config = rocprim::default_config, typename T>
 void sort_with_row_indices(T const* keys,
                            size_type* indices,
                            size_type n,
@@ -126,21 +126,13 @@ void sort_with_row_indices(T const* keys,
                          storage, bytes, keys, sorted_keys, rows, indices, n, 0, end_bit, stream.value());
   };
   std::size_t bytes = 0;
-  if constexpr (CombineBuffers) {
-    CUDF_CUDA_TRY(sort_pairs(nullptr, bytes, nullptr));
-    // Both the sorted keys and the radix scratch die when this sort completes.
-    // Keep the scratch start aligned just as it would be in a separate allocation.
-    auto const key_bytes = static_cast<std::size_t>(n) * sizeof(T);
-    auto const offset = cudf::util::round_up_safe(key_bytes, rmm::CUDA_ALLOCATION_ALIGNMENT);
-    auto workspace = rmm::device_buffer(offset + bytes, stream);
-    auto* temp = static_cast<char*>(workspace.data()) + offset;
-    CUDF_CUDA_TRY(sort_pairs(temp, bytes, static_cast<T*>(workspace.data())));
-  } else {
-    auto keys_out = rmm::device_uvector<T>(n, stream);
-    CUDF_CUDA_TRY(sort_pairs(nullptr, bytes, keys_out.begin()));
-    auto tmp = rmm::device_buffer(bytes, stream);
-    CUDF_CUDA_TRY(sort_pairs(tmp.data(), bytes, keys_out.begin()));
-  }
+  CUDF_CUDA_TRY(sort_pairs(nullptr, bytes, nullptr));
+  // The temporary keys and radix scratch have the same lifetime on this stream.
+  auto const key_bytes = static_cast<std::size_t>(n) * sizeof(T);
+  auto const offset    = cudf::util::round_up_safe(key_bytes, rmm::CUDA_ALLOCATION_ALIGNMENT);
+  auto workspace       = rmm::device_buffer(offset + bytes, stream);
+  auto* scratch        = static_cast<char*>(workspace.data()) + offset;
+  CUDF_CUDA_TRY(sort_pairs(scratch, bytes, static_cast<T*>(workspace.data())));
 }
 #endif
 
@@ -159,9 +151,10 @@ struct sorted_order_radix_fn {
   void radix_sort()
   {
     auto d_in = input.begin<T>();
-#if defined(__HIP_PLATFORM_AMD__) && defined(CUDF_INT32_RADIX_MERGE_LIMIT)
+#ifdef __HIP_PLATFORM_AMD__
     auto const n = input.size();
     auto dv_out = indices.begin<size_type>();
+#ifdef CUDF_INT32_RADIX_MERGE_LIMIT
     if constexpr (std::is_same_v<T, int32_t>) {
       if (n > CUDF_INT32_RADIX_MERGE_LIMIT) {
         constexpr size_type small_onesweep_limit = 1 << 20;
@@ -169,15 +162,16 @@ struct sorted_order_radix_fn {
         if (n <= small_onesweep_limit) {
           sort_with_row_indices<gfx938_int32_order_config<8>>(d_in, dv_out, n, ascending, stream);
         } else if (n >= large_onesweep_threshold) {
-          sort_with_row_indices<gfx938_int32_order_config<16>, true>(
+          sort_with_row_indices<gfx938_int32_order_config<16>>(
             d_in, dv_out, n, ascending, stream);
         } else {
-          sort_with_row_indices<gfx938_int32_order_config<12>, true>(
+          sort_with_row_indices<gfx938_int32_order_config<12>>(
             d_in, dv_out, n, ascending, stream);
         }
         return;
       }
     }
+#endif
     sort_with_row_indices(d_in, dv_out, n, ascending, stream);
 #else
     auto output = rmm::device_uvector<T>(input.size(), stream);
