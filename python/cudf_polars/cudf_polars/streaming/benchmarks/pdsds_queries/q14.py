@@ -10,7 +10,11 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from cudf_polars.streaming.benchmarks.pdsds_parameters import load_parameters
-from cudf_polars.streaming.benchmarks.utils import QueryResult, get_data, group_by_rollup
+from cudf_polars.streaming.benchmarks.utils import (
+    QueryResult,
+    get_data,
+    group_by_rollup,
+)
 
 if TYPE_CHECKING:
     from cudf_polars.streaming.benchmarks.utils import RunConfig
@@ -388,12 +392,10 @@ def polars_impl(run_config: RunConfig) -> QueryResult:
 
     return QueryResult(
         frame=(
-            rollup
-            .sort(
+            rollup.sort(
                 ["channel", "i_brand_id", "i_class_id", "i_category_id"],
                 nulls_last=False,
-            )
-            .limit(100)
+            ).limit(100)
         ),
         sort_by=[
             ("channel", False),

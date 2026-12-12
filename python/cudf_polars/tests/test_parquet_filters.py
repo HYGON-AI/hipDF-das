@@ -99,7 +99,12 @@ def test_parquet_top_k_retains_filter(tmp_path, predicate):
             "tag": [1, 2, 3, None, 1, 2, 0, 3, 1, 2],
         }
     ).write_parquet(path)
-    q = pl.scan_parquet(path).filter(predicate & (pl.col("key") > 1)).sort("key").head(2)
+    q = (
+        pl.scan_parquet(path)
+        .filter(predicate & (pl.col("key") > 1))
+        .sort("key")
+        .head(2)
+    )
     assert_gpu_result_equal(
         q, engine=pl.GPUEngine(executor="in-memory", raise_on_fail=True)
     )

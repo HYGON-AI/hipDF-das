@@ -10,7 +10,11 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from cudf_polars.streaming.benchmarks.pdsds_parameters import load_parameters
-from cudf_polars.streaming.benchmarks.utils import QueryResult, get_data, group_by_rollup
+from cudf_polars.streaming.benchmarks.utils import (
+    QueryResult,
+    get_data,
+    group_by_rollup,
+)
 
 if TYPE_CHECKING:
     from cudf_polars.streaming.benchmarks.utils import RunConfig
@@ -133,7 +137,9 @@ def polars_impl(run_config: RunConfig) -> QueryResult:
         "s_store_id",
     ]
 
-    rollup_data = group_by_rollup(base_data, full_cols, sumsales=pl.col("sales_amount").sum())
+    rollup_data = group_by_rollup(
+        base_data, full_cols, sumsales=pl.col("sales_amount").sum()
+    )
 
     ranked = rollup_data.with_columns(
         pl.col("sumsales")
