@@ -87,6 +87,7 @@ def test_seeded_sample_many_groups():
     seed = 2**80 + 17
     result = grouped.sample(n=2, random_state=seed)
     assert_eq(result, grouped.sample(n=2, random_state=seed))
+    assert not result.row.equals(grouped.sample(n=2, random_state=seed + 1).row)
     assert len(result) == 2 * groups
     assert result.row.is_unique
     assert (result.groupby("key").size() == 2).all()
