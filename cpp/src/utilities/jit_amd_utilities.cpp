@@ -108,7 +108,7 @@ namespace cudf {
     // Background: Some older hand-written or Numba-generated LLVM IR fixtures incorrectly mark
     // device UDF functions with the `noreturn` attribute even though they do return (ret void).
     // When that bitcode is linked and inlined into a JIT kernel, LLVM trusts the noreturn promise
-    // and treats everything after the UDF call鈥攖he result write-back and the grid-stride loop鈥攁s
+    // and treats everything after the UDF call (the result write-back and the grid-stride loop) as
     // unreachable, deleting it. The resulting miscompiled kernel dereferences garbage and triggers
     // a GPU memory-access fault.
     //
