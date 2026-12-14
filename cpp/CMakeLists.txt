@@ -52,7 +52,8 @@ project(
 
 # NOTE(HIP/AMD): required for rocThrust
 if(NOT (CMAKE_CXX_COMPILER MATCHES ".*hipcc$" OR CMAKE_CXX_COMPILER MATCHES ".*clang\\+\\+")
-   OR NOT (CMAKE_C_COMPILER MATCHES ".*hipcc$" OR CMAKE_C_COMPILER MATCHES ".*clang\\+\\+")
+   OR NOT (CMAKE_C_COMPILER MATCHES ".*hipcc$" OR CMAKE_C_COMPILER MATCHES ".*clang\\+\\+"
+           OR CMAKE_C_COMPILER MATCHES "/aillvm/bin/clang$")
 )
   message(
     FATAL_ERROR "On ROCm platform 'hipcc' or HIP-aware clang must be used as C/C++ compilers."
@@ -190,6 +191,8 @@ option(
   OFF
 )
 handle_unsupported_cmake_option("CUDF_KVIKIO_REMOTE_IO" TRUE)
+
+include(cmake/Modules/ConfigureHCU.cmake)
 
 list(
   APPEND
@@ -1898,15 +1901,15 @@ INSERT AFTER .bss;
 )
 target_link_options(cudf PRIVATE "$<HOST_LINK:LINKER:SHELL:-T ${CUDF_BINARY_DIR}/fatbin.ld>")
 
-if(CMAKE_HIP_ARCHITECTURES MATCHES "^gfx93[68]$")
+if(CUDF_HCU_ARCH)
   target_compile_definitions(cudf PUBLIC CUDF_NO_128BIT_ATOMIC_RMW)
   set_property(SOURCE src/groupby/hash/groupby.cu
                       src/groupby/hash/compute_single_pass_aggs.cu
                       src/groupby/hash/compute_single_pass_aggs_null.cu
-               APPEND PROPERTY COMPILE_DEFINITIONS CUDF_GFX938_SINGLE_GROUP_SUM)
+               APPEND PROPERTY COMPILE_DEFINITIONS CUDF_ENABLE_GROUPBY_SUM_FAST_PATHS)
 endif()
 
-if(CMAKE_HIP_ARCHITECTURES STREQUAL "gfx936")
+if(CUDF_HCU_ARCH STREQUAL "gfx936")
   set_property(SOURCE src/groupby/hash/compute_single_pass_aggs_null.cu
                APPEND PROPERTY COMPILE_DEFINITIONS CUDF_GFX936_NESTED_GROUPBY_GLOBAL_MEMORY)
   set_property(SOURCE src/search/contains_table.cu
@@ -1933,7 +1936,7 @@ if(CMAKE_HIP_ARCHITECTURES STREQUAL "gfx936")
                APPEND PROPERTY COMPILE_OPTIONS -O2)
 endif()
 
-if(CMAKE_HIP_ARCHITECTURES STREQUAL "gfx938")
+if(CUDF_HCU_ARCH STREQUAL "gfx938")
   set_property(SOURCE src/stream_compaction/apply_boolean_mask.cu
                APPEND PROPERTY COMPILE_DEFINITIONS CUDF_GFX938_FILTER)
   set_source_files_properties(src/sort/tuple_order.cu PROPERTIES LANGUAGE HIP)
@@ -2310,14 +2313,9 @@ set(CPACK_PACKAGING_INSTALL_PREFIX
 )
 include(CPack)
 
-if(CMAKE_HIP_ARCHITECTURES MATCHES "^gfx93[68]$")
+if(CUDF_HCU_ARCH)
   # DTK's unoptimized table-membership kernels can miss matches or fault on nested rows.
   set_property(SOURCE src/search/contains_table.cu
                       src/search/contains_table_impl_nested.cu
                APPEND PROPERTY COMPILE_OPTIONS -O2)
-endif()
-
-set(CUDF_DTK_LINK_WRAPPER "" CACHE FILEPATH "Optional host linker launcher for the DTK build")
-if(CUDF_DTK_LINK_WRAPPER)
-  set_property(TARGET cudf PROPERTY RULE_LAUNCH_LINK "/bin/bash ${CUDF_DTK_LINK_WRAPPER}")
 endif()

@@ -178,7 +178,7 @@ std::unique_ptr<cudf::table> filter_fixed_width(cudf::table_view input,
 {
   // For larger fixed-width inputs, a tile prefix is much smaller than a gather map.
   // Use the generic path when input validity masks must be propagated.
-  if (input.num_rows() < 65536 || input.num_rows() > 8 * 1024 * 1024 || input.num_columns() == 0 ||
+  if (input.num_rows() < 65536 || input.num_columns() == 0 ||
       input.num_columns() > max_fused_columns) {
     return nullptr;
   }

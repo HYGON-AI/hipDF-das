@@ -22,6 +22,7 @@
 #include <rmm/mr/polymorphic_allocator.hpp>
 
 #ifdef __HIP_PLATFORM_AMD__
+#include <rmm/error.hpp>
 #include <rmm/mr/cuda_async_memory_resource.hpp>
 #include <rmm/mr/cuda_memory_resource.hpp>
 
@@ -66,8 +67,13 @@ std::optional<rmm::device_async_resource_ref> get_async_scratch_resource(
   static std::mutex pool_mutex;
   static std::map<int, rmm::mr::cuda_async_memory_resource> pools;
   std::lock_guard lock{pool_mutex};
-  auto const pool = pools.try_emplace(device, std::nullopt, retention_threshold).first;
-  return rmm::device_async_resource_ref{pool->second};
+  try {
+    auto const pool = pools.try_emplace(device, std::size_t{0}, retention_threshold).first;
+    return rmm::device_async_resource_ref{pool->second};
+  } catch (rmm::bad_alloc const&) {
+    // The optional pool could not be initialized. Keep the caller's resource.
+    return std::nullopt;
+  }
 }
 #endif
 

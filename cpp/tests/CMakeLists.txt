@@ -539,6 +539,17 @@ ConfigureTest(
   stream_compaction/unique_tests.cpp
 )
 
+# The default pool bypasses the fused direct-allocation filter.
+if(CUDF_HCU_ARCH STREQUAL "gfx938")
+  rapids_test_add(
+    NAME FILTER_DIRECT_TEST
+    COMMAND STREAM_COMPACTION_TEST --rmm_mode=cuda --gtest_filter=ApplyBooleanMask.*
+    GPUS 1
+    PERCENT 15
+    INSTALL_COMPONENT_SET testing
+  )
+endif()
+
 # ##################################################################################################
 # * rolling tests ---------------------------------------------------------------------------------
 ConfigureTest(

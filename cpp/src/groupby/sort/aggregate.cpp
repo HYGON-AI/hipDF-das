@@ -3,6 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#ifdef __HIP_PLATFORM_AMD__
+#include "groupby/common/single_group_sum.hpp"
+#endif
 #include "groupby/common/utils.hpp"
 #include "groupby/sort/functors.hpp"
 #include "groupby/sort/group_reductions.hpp"
@@ -18,7 +21,6 @@
 #include <cudf/detail/groupby/sort_helper.hpp>
 #include <cudf/detail/tdigest/tdigest.hpp>
 #include <cudf/detail/unary.hpp>
-#include <cudf/detail/utilities/vector_factories.hpp>
 #include <cudf/dictionary/dictionary_column_view.hpp>
 #include <cudf/groupby.hpp>
 #include <cudf/lists/detail/stream_compaction.hpp>
@@ -143,28 +145,26 @@ void aggregate_result_functor::operator()<aggregation::SUM>(aggregation const& a
       values.size() >= (1 << 20) && (values.offset() == 0 || !values.nullable())) {
     auto const& offsets   = helper.group_offsets(stream);
     auto const num_groups = helper.num_groups(stream);
-    if (num_groups >= 64 && num_groups <= 1024 && values.size() / num_groups >= 1024) {
-      // Reuse group boundaries for large runs. Keep the row-parallel reduction for skewed groups.
-      auto const max_run = 2 * (values.size() / num_groups);
-      auto const bounds  = cudf::detail::make_host_vector(offsets, stream);
-      auto const skewed  = std::adjacent_find(bounds.begin(), bounds.end(),
-                                             [max_run](auto begin, auto end) {
-                                               return end - begin > max_run;
-                                             });
-      if (skewed == bounds.end()) {
-        auto result = cudf::segmented_reduce(values,
-                                             device_span<size_type const>{offsets},
-                                             *make_sum_aggregation<segmented_reduce_aggregation>(),
-                                             values.type(),
-                                             null_policy::EXCLUDE,
-                                             stream,
-                                             mr);
-        if (values.has_nulls() && !result->nullable()) {
-          result->set_null_mask(create_null_mask(num_groups, mask_state::ALL_VALID, stream, mr), 0);
-        }
-        cache.add_result(values, agg, std::move(result));
-        return;
+    if (num_groups == 1) {
+      // A single segment should use the whole device, not just one block.
+      cache.add_result(values, agg, single_group_sum(values, stream, mr));
+      return;
+    }
+    // Use group boundaries directly when the average segment amortizes the
+    // reduction setup. Avoid copying offsets to the host to classify skew.
+    if (num_groups > 1 && values.size() / num_groups >= 1024) {
+      auto result = cudf::segmented_reduce(values,
+                                           device_span<size_type const>{offsets},
+                                           *make_sum_aggregation<segmented_reduce_aggregation>(),
+                                           values.type(),
+                                           null_policy::EXCLUDE,
+                                           stream,
+                                           mr);
+      if (values.has_nulls() && !result->nullable()) {
+        result->set_null_mask(create_null_mask(num_groups, mask_state::ALL_VALID, stream, mr), 0);
       }
+      cache.add_result(values, agg, std::move(result));
+      return;
     }
   }
 #endif

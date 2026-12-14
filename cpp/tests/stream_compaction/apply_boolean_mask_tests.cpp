@@ -244,6 +244,24 @@ TEST_F(ApplyBooleanMask, NoNullInput)
   CUDF_TEST_EXPECT_TABLES_EQUAL(expected, got->view());
 }
 
+TEST_F(ApplyBooleanMask, TileBoundaries)
+{
+  using integers = cudf::test::fixed_width_column_wrapper<int32_t>;
+  using booleans = cudf::test::fixed_width_column_wrapper<bool>;
+  auto const seq = cuda::counting_iterator{0};
+  auto const even =
+    cudf::detail::make_counting_transform_iterator(0, [](auto i) { return i % 2 == 0; });
+  auto const twice =
+    cudf::detail::make_counting_transform_iterator(0, [](auto i) { return i * 2; });
+  for (auto const n : {65535, 65536, 8388608, 8388609}) {
+    integers const data(seq, seq + n);
+    booleans const mask(even, even + n);
+    integers const expected(twice, twice + (n + 1) / 2);
+    auto const result = cudf::apply_boolean_mask(cudf::table_view{{data}}, mask);
+    CUDF_TEST_EXPECT_COLUMNS_EQUAL(expected, result->view().column(0));
+  }
+}
+
 TEST_F(ApplyBooleanMask, SlicedMaskAcrossTiles)
 {
   // Span multiple prefix scans and end with a partial tile and a partial group of rows.

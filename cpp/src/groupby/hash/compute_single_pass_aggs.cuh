@@ -35,8 +35,8 @@
 #include "helpers.cuh"
 #include "output_utils.hpp"
 
-#ifdef CUDF_GFX938_SINGLE_GROUP_SUM
-#include "single_group_sum.hpp"
+#ifdef CUDF_ENABLE_GROUPBY_SUM_FAST_PATHS
+#include "groupby/common/single_group_sum.hpp"
 #endif
 
 #include <cudf/detail/utilities/cuda.hpp>
@@ -158,7 +158,7 @@ std::pair<rmm::device_uvector<size_type>, bool> compute_single_pass_aggs(
 
   auto unique_keys = extract_populated_keys(global_set, num_rows, stream, async_scratch.value_or(mr));
 
-#ifdef CUDF_GFX938_SINGLE_GROUP_SUM
+#ifdef CUDF_ENABLE_GROUPBY_SUM_FAST_PATHS
   // A single populated key and no excluded rows make this SUM a whole-column reduction.
   // Use it only for grids that would revisit input rows in the shared-memory kernel.
   if (unique_keys.size() == 1 && row_bitmask == nullptr && !has_compound_aggs &&

@@ -8,8 +8,8 @@
 #include "groupby/common/utils.hpp"
 #include "helpers.cuh"
 
-#ifdef CUDF_GFX938_SINGLE_GROUP_SUM
-#include "single_group_sum.hpp"
+#ifdef CUDF_ENABLE_GROUPBY_SUM_FAST_PATHS
+#include "groupby/common/single_group_sum.hpp"
 
 #include <cudf/column/column_factories.hpp>
 #include <cudf/detail/copy.hpp>
@@ -57,39 +57,16 @@
 namespace cudf::groupby::detail::hash {
 namespace {
 
-#ifdef CUDF_GFX938_SINGLE_GROUP_SUM
-template <typename Key>
-bool has_one_key(column_view const& column,
-                 rmm::cuda_stream_view stream,
-                 bool* possible_dense_range = nullptr)
+#ifdef CUDF_ENABLE_GROUPBY_SUM_FAST_PATHS
+bool has_one_floating_key(column_view const& column, rmm::cuda_stream_view stream)
 {
-  auto const* keys = column.begin<Key>();
-  // A short prefix rejects ordinary mixed groups before allocating reduction scratch.
-  // Matching the prefix never suffices: the device reduction below still verifies every row.
-  Key prefix[8];
-  CUDF_CUDA_TRY(cudaMemcpyAsync(
-    prefix, keys, sizeof(prefix), cudaMemcpyDeviceToHost, stream.value()));
-  stream.synchronize();
-  if constexpr (std::is_same_v<Key, std::int32_t>) {
-    if (possible_dense_range) {
-      // A prefix can rule out direct addressing, but never establish its bounds.
-      auto const [lo, hi]   = std::minmax_element(std::begin(prefix), std::end(prefix));
-      *possible_dense_range = std::int64_t{*hi} - *lo + 1 <= column.size() / 16;
-    }
-  }
-  if (!std::all_of(std::begin(prefix) + 1, std::end(prefix),
-                   [&](Key value) { return value == prefix[0]; })) {
-    return false;
-  }
-
-  auto const matches_first = [first = prefix[0]] __device__(Key value) {
-    if constexpr (std::is_same_v<Key, double>) {
-      // Leave NaN keys and mixed signed zeroes to the row hash/equality implementation.
-      return value == first &&
-             cuda::std::bit_cast<std::uint64_t>(value) == cuda::std::bit_cast<std::uint64_t>(first);
-    } else {
-      return value == first;
-    }
+  auto const* keys = column.begin<double>();
+  // Compare against the first key on the device. Preserve the hash path for
+  // NaNs and mixed signed zeroes without synchronizing to sample a prefix.
+  auto const matches_first = [keys] __device__(double value) {
+    auto const first = keys[0];
+    return value == first &&
+           cuda::std::bit_cast<std::uint64_t>(value) == cuda::std::bit_cast<std::uint64_t>(first);
   };
   auto const matches = rocprim::make_transform_iterator(keys, matches_first);
   auto const all     = [] __device__(bool left, bool right) { return left && right; };
@@ -111,30 +88,36 @@ bool has_one_key(column_view const& column,
   return uniform.value(stream);
 }
 
+struct key_bounds {
+  std::int32_t lo;
+  std::int32_t hi;
+};
+
+key_bounds integer_key_bounds(column_view const& keys, rmm::cuda_stream_view stream)
+{
+  auto const scratch = cudf::get_current_device_resource_ref();
+  return thrust::transform_reduce(
+    rmm::exec_policy_nosync(stream, scratch),
+    keys.begin<std::int32_t>(),
+    keys.end<std::int32_t>(),
+    [] __device__(std::int32_t key) { return key_bounds{key, key}; },
+    key_bounds{std::numeric_limits<std::int32_t>::max(), std::numeric_limits<std::int32_t>::min()},
+    [] __device__(key_bounds a, key_bounds b) {
+      return key_bounds{a.lo < b.lo ? a.lo : b.lo, a.hi > b.hi ? a.hi : b.hi};
+    });
+}
+
 // A bounded key range allows direct addressing instead of a hash table sized
 // for the input. Keep presence separate from the sum so zero sums survive.
 std::unique_ptr<table> try_dense_sum(column_view const& keys,
+                                     key_bounds range,
                                      aggregation_request const& request,
                                      cudf::detail::result_cache* cache,
                                      rmm::cuda_stream_view stream,
                                      rmm::device_async_resource_ref mr)
 {
-  struct bounds {
-    std::int32_t lo;
-    std::int32_t hi;
-  };
   auto const scratch = cudf::get_current_device_resource_ref();
-  auto const range   = thrust::transform_reduce(
-    rmm::exec_policy_nosync(stream, scratch),
-    keys.begin<std::int32_t>(),
-    keys.end<std::int32_t>(),
-    [] __device__(std::int32_t key) { return bounds{key, key}; },
-    bounds{std::numeric_limits<std::int32_t>::max(), std::numeric_limits<std::int32_t>::min()},
-    [] __device__(bounds a, bounds b) {
-      return bounds{a.lo < b.lo ? a.lo : b.lo, a.hi > b.hi ? a.hi : b.hi};
-    });
-
-  auto const width = std::int64_t{range.hi} - range.lo + 1;
+  auto const width   = std::int64_t{range.hi} - range.lo + 1;
   // Spread hot keys over several partial sums. Keep the total scratch bounded
   // even for ranges with many gaps, using at most one bin per 16 input rows.
   if (width > keys.size() / 16) { return nullptr; }
@@ -225,7 +208,7 @@ std::unique_ptr<table> dispatch_groupby(table_view const& keys,
                                         rmm::cuda_stream_view stream,
                                         rmm::device_async_resource_ref mr)
 {
-#ifdef CUDF_GFX938_SINGLE_GROUP_SUM
+#ifdef CUDF_ENABLE_GROUPBY_SUM_FAST_PATHS
   // For large, potentially uniform primitive keys, proving equality is cheaper than
   // allocating a hash table sized for the input and then extracting its single key.
   if (keys.num_rows() >= (1 << 20) && keys.num_columns() == 1 && requests.size() == 1 &&
@@ -235,20 +218,24 @@ std::unique_ptr<table> dispatch_groupby(table_view const& keys,
     auto const keys_col = keys.column(0);
     auto const key_type = keys_col.type().id();
     auto const val_type = request.values.type();
-    bool possible_dense_range = false;
-    auto const uniform =
-      (key_type == type_id::FLOAT64 && is_floating_point(val_type) &&
-       has_one_key<double>(keys_col, stream)) ||
-      (key_type == type_id::INT32 && val_type.id() == type_id::INT32 &&
-       has_one_key<std::int32_t>(keys_col, stream, &possible_dense_range));
+    bool uniform = false;
+    if (key_type == type_id::INT32 && val_type.id() == type_id::INT32) {
+      // One range reduction proves both uniformity and the direct-addressing bounds.
+      auto const range = integer_key_bounds(keys_col, stream);
+      uniform          = range.lo == range.hi;
+      if (!uniform && !request.values.nullable()) {
+        if (auto result = try_dense_sum(keys_col, range, request, cache, stream, mr)) {
+          return result;
+        }
+      }
+    } else if (key_type == type_id::FLOAT64 && is_floating_point(val_type)) {
+      uniform = has_one_floating_key(keys_col, stream);
+    }
     if (uniform) {
       auto const output_type = cudf::detail::target_type(val_type, aggregation::SUM);
       cache->add_result(request.values, *request.aggregations.front(),
                         single_group_sum(request.values, output_type, stream, mr));
       return std::make_unique<table>(cudf::detail::slice(keys, {0, 1}, stream).front(), stream, mr);
-    }
-    if (possible_dense_range && !request.values.nullable()) {
-      if (auto result = try_dense_sum(keys_col, request, cache, stream, mr)) { return result; }
     }
   }
 #endif
