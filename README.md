@@ -24,6 +24,9 @@
 
 # <div align="left">&nbsp;hipDF - GPU DataFrames on AMD GPUs</div>
 
+**Hygon HCU (DTK 26.10)** · [Build and install the C++ library](cpp/dtk-hcu.md)
+with `bash cpp/build-hcu.sh gfx938` or `bash cpp/build-hcu.sh gfx936`.
+
 ***
 > [!NOTE]
 > This README is derived from the original RAPIDSAI project's README. More care is necessary to remove/modify parts that are only applicable to the original version.

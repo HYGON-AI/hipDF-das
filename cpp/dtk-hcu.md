@@ -5,11 +5,57 @@ per target, either `gfx936` or `gfx938`. Host-side dispatch and some translation
 units differ between targets. A combined target list is rejected. A target ID
 with feature qualifiers keeps those qualifiers when passed to the compiler.
 
-## Dependencies
+## Quick start with DTK 26.10
 
-Use the project's regular C++ build prerequisites, including CMake, Ninja,
-a C++20 host toolchain, ROCmDS-CMake and the required I/O libraries. The
-validated builds used GCC 13 headers and libraries, FlatBuffers 24.3.25,
+In a Linux x86-64 DTK development container, mount the host HCU devices and
+`/opt/hyhal` when creating the container. For example, set `IMAGE` to your
+DTK 26.10 image and start a container from the root of a writable checkout:
+
+```bash
+docker run --rm -it --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri \
+  -v /opt/hyhal:/opt/hyhal:ro -v "$PWD:/work/hipDF" -w /work/hipDF \
+  --entrypoint /bin/bash "$IMAGE"
+```
+
+Run these commands inside the container:
+
+```bash
+arch=gfx938  # or gfx936
+bash cpp/build-hcu.sh "$arch"
+source "cpp/build/hcu-$arch/install/env.sh"
+hipdf-smoke
+```
+
+The script uses AICC, the container's CMake (3.29 or newer), Ninja and GCC
+C++ headers. It does not install or upgrade system packages. The Ubuntu 22.04
+DTK images provide GCC 11.4. The JIT host sources use fmt when the standard
+library lacks `<format>`. Keep Git, curl, patch, Python 3, GNU build tools,
+zlib development headers, hipCOMP and HIPRTC available.
+
+This entry point installs the C++ shared library, headers, CMake exports and
+a small example. The example sums 1 through 1000 and checks for 500500.
+The script runs it automatically when a matching device is visible. To build
+without device access, pass an architecture explicitly and set `CHECK=0`.
+Use `CHECK=1` to require a device test. For another C++ program, run
+`hipdf-cxx my_program.cpp -o my_program` after sourcing the environment.
+
+The first build fetches the [pinned sources](scripts/dtk-hcu/dependencies.txt)
+and CPM from GitHub and verifies their SHA-256 digests. It adapts only the
+private hipMM and logger copies for the DTK managed-pool API and CMake 3.29.
+The default hipCollections revision is the public
+[334329c snapshot](https://github.com/WenQ7/hipCollections/tree/334329c65bbc98d8acb650c8f9c0b53d3dc9e9bd).
+Set `HIPCOLLECTIONS_SOURCE` to use an existing hipCollections-das checkout.
+Set `HIPDF_CACHE` to reuse a cache of archives across builds or containers.
+Use `JOBS` to adjust parallelism (default up to 8), `HIPDF_HOME` for the
+work directory and `PREFIX` for the install directory. Re-running the same
+command resumes an interrupted build. See `install.log` in the work directory.
+
+## Manual build and test dependencies
+
+The quick start builds only the C++ library. The full upstream test tooling
+and Python packages have separate dependencies and may require newer CMake.
+For manual test builds use CMake 3.30.4 or later and the matching packages.
+The previous full test builds used GCC 13 headers, FlatBuffers 24.3.25,
 the DTK hipCOMP package and these dependency overrides:
 
 - [hipCollections-das](https://github.com/HYGON-AI/hipCollections-das) via

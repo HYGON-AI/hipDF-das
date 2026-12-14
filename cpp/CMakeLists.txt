@@ -24,7 +24,7 @@
 # OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 # =============================================================================
 
-cmake_minimum_required(VERSION 3.30.4 FATAL_ERROR)
+cmake_minimum_required(VERSION 3.29...3.30.4 FATAL_ERROR)
 
 # NOTE(HIP/AMD): make *.cu files HIP lang files
 set(CMAKE_USER_MAKE_RULES_OVERRIDE "${CMAKE_CURRENT_LIST_DIR}/../overrides.cmake")
@@ -1795,6 +1795,13 @@ target_link_libraries(
           ${_cudf_kvikio_link} ${CUDF_nanoarrow_TARGET} zstd
 )
 
+# The DTK 26.10 image ships libstdc++ 11, which has no <format>.
+# Limit the fallback include directory to the host JIT sources.
+if(TARGET fmt::fmt-header-only)
+  set_property(SOURCE src/jit/parser.cpp src/jit/row_ir.cpp APPEND PROPERTY
+               INCLUDE_DIRECTORIES "$<TARGET_PROPERTY:fmt::fmt-header-only,INTERFACE_INCLUDE_DIRECTORIES>")
+endif()
+
 # When building a shared libcudf with static deps, we absorb them via whole-archive linking so that
 # their symbols are available to downstream users linking to libcudf.so without needing to link
 # against them directly. In this scenario, its public transitive dependencies must be promoted into
@@ -1871,7 +1878,15 @@ if(BUILD_SHARED_LIBS)
     endforeach()
   endforeach()
 endif()
-target_link_libraries(cudf ${_rapids_logger_link_args} ${_rmm_link_args})
+# rmm also links rapids_logger. CMake 3.29 requires a consistent link
+# feature for both edges and the dependent first to emit the archive once.
+if(CMAKE_VERSION VERSION_LESS 3.30 AND BUILD_SHARED_LIBS)
+  get_target_property(_logger_type rapids_logger::rapids_logger TYPE)
+  if(_logger_type STREQUAL "STATIC_LIBRARY")
+    set_property(TARGET cudf APPEND PROPERTY LINK_LIBRARY_OVERRIDE "WHOLE_ARCHIVE,rapids_logger")
+  endif()
+endif()
+target_link_libraries(cudf ${_rmm_link_args} ${_rapids_logger_link_args})
 
 # Add Conda library, and include paths if specified
 if(TARGET conda_env)
@@ -1902,6 +1917,16 @@ INSERT AFTER .bss;
 target_link_options(cudf PRIVATE "$<HOST_LINK:LINKER:SHELL:-T ${CUDF_BINARY_DIR}/fatbin.ld>")
 
 if(CUDF_HCU_ARCH)
+  # Keep release optimization while avoiding pathological AICC inlining
+  # in these template-heavy translation units.
+  if(CMAKE_HIP_COMPILER MATCHES "/aillvm/bin/clang")
+    set_property(SOURCE src/sort/sort.cu src/sort/stable_sort.cu
+                        src/groupby/streaming_groupby/insert_subsequent_nested.cu
+                        src/search/contains_table.cu src/search/contains_table_impl_nested.cu
+                        src/stream_compaction/distinct_helpers.cu
+                 APPEND PROPERTY COMPILE_OPTIONS
+                 -mllvm -amdgpu-early-inline-all=false -fno-inline-functions)
+  endif()
   target_compile_definitions(cudf PUBLIC CUDF_NO_128BIT_ATOMIC_RMW)
   set_property(SOURCE src/groupby/hash/groupby.cu
                       src/groupby/hash/compute_single_pass_aggs.cu
