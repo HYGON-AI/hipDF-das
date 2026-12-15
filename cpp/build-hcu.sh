@@ -9,7 +9,8 @@ bash cpp/build-hcu.sh [gfx936|gfx938]
 Build and install libcudf with the container's AICC, GCC, CMake >= 3.29 and Ninja.
 TARGET_ARCH overrides detection. HIPDF_HOME defaults to cpp/build/hcu-<arch>.
 PREFIX defaults to HIPDF_HOME/install. Set JOBS to limit parallelism.
-HIPCOLLECTIONS_SOURCE optionally selects a local hipCollections-das checkout.
+Git read access to HYGON-AI/hipCollections-das is required unless you set
+HIPCOLLECTIONS_SOURCE to a local checkout.
 HIPDF_CACHE selects a dependency archive cache. CONFIGURE_ONLY=1 stops after CMake.
 CHECK=1 requires a device test. CHECK=0 skips it. Default: test if a matching HCU is visible.
 HELP

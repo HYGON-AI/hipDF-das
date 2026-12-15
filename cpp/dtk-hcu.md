@@ -39,13 +39,16 @@ without device access, pass an architecture explicitly and set `CHECK=0`.
 Use `CHECK=1` to require a device test. For another C++ program, run
 `hipdf-cxx my_program.cpp -o my_program` after sourcing the environment.
 
-The first build fetches the [pinned sources](scripts/dtk-hcu/dependencies.txt)
-and CPM from GitHub and verifies their SHA-256 digests. It adapts only the
-private hipMM and logger copies for the DTK managed-pool API and CMake 3.29.
-The default hipCollections revision is the public
-[334329c snapshot](https://github.com/WenQ7/hipCollections/tree/334329c65bbc98d8acb650c8f9c0b53d3dc9e9bd).
-Set `HIPCOLLECTIONS_SOURCE` to use an existing hipCollections-das checkout.
-Set `HIPDF_CACHE` to reuse a cache of archives across builds or containers.
+The first build fetches [hipCollections-das at be5a544](https://github.com/HYGON-AI/hipCollections-das/tree/be5a5444fbbddb36a832af721ee4c5664dfbbdca)
+using Git and verifies the pinned commit. For a private repository, configure
+Git read access inside the container or set `HIPCOLLECTIONS_SOURCE` to the
+path of an existing checkout to skip that download. There is no fallback to
+a personal fork.
+
+Other [pinned dependencies](scripts/dtk-hcu/dependencies.txt) and CPM are
+downloaded from GitHub and checked against their SHA-256 digests. The script
+adapts private copies of hipMM and the logger for DTK and CMake 3.29.
+Set `HIPDF_CACHE` to a trusted directory to reuse the Git and archive cache.
 Use `JOBS` to adjust parallelism (default up to 8), `HIPDF_HOME` for the
 work directory and `PREFIX` for the install directory. Re-running the same
 command resumes an interrupted build. See `install.log` in the work directory.
@@ -60,7 +63,6 @@ the DTK hipCOMP package and these dependency overrides:
 
 - [hipCollections-das](https://github.com/HYGON-AI/hipCollections-das) via
   `CPM_cuco_SOURCE`. Check out a known revision for reproducible builds.
-  The tested source snapshots were `b27d3cd` on gfx936 and `334329c` on gfx938.
 - Upstream libhipcxx at `90b6a2b5768fecb243d30fb3c0f34223031bd355` via
   `CPM_libhipcxx_SOURCE`. AICC does not require the old Clang 17 workarounds.
 - hipMM via `CPM_rmm_SOURCE`. The tested DTK HIP headers lack the managed

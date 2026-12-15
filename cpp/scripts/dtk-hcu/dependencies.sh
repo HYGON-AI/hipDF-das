@@ -11,6 +11,23 @@ fetch() {
   echo "$sha  $file" | sha256sum --check --status || fail "Checksum mismatch: $file"
 }
 
+# Use Git credentials for private repositories without putting tokens in URLs.
+fetch_git() {
+  local dest=$1 repo=$2 rev=$3
+  local mirror="$cache/${repo##*/}-$rev.git"
+  if [[ ! -d $mirror ]]; then git init --bare -q "$mirror"; fi
+  if ! git --git-dir="$mirror" cat-file -e "$rev^{commit}" 2>/dev/null; then
+    echo "Fetching $repo at $rev"
+    GIT_TERMINAL_PROMPT=0 git --git-dir="$mirror" fetch --no-tags --depth=1 \
+      "https://github.com/$repo.git" "$rev:refs/heads/pinned" ||
+      fail "Cannot fetch $repo. Configure Git read access or set HIPCOLLECTIONS_SOURCE to a local checkout."
+  fi
+  [[ $(git --git-dir="$mirror" rev-parse --verify "$rev^{commit}") == "$rev" ]] ||
+    fail "Unexpected revision for $repo"
+  mkdir "$dest"
+  git --git-dir="$mirror" archive "$rev" | tar -xf - -C "$dest"
+}
+
 cache=$(realpath -m "${HIPDF_CACHE:-$home/cache}")
 mkdir -p "$cache"
 tmp=$(mktemp -d "$home/.deps.XXXXXXXX")
@@ -18,6 +35,12 @@ trap 'rm -rf -- "$tmp"' EXIT
 manifest=$src/cpp/scripts/dtk-hcu/dependencies.txt
 patch_file=$src/cpp/cmake/thirdparty/patches/hipmm_optional_managed_pool.diff
 stamp=$(cat "$manifest" "$patch_file" "${BASH_SOURCE[0]}" | sha256sum | cut -c1-16)
+if [[ -n ${HIPCOLLECTIONS_SOURCE:-} ]]; then
+  [[ -f $HIPCOLLECTIONS_SOURCE/include/cuco/static_map.cuh ]] ||
+    fail "Invalid HIPCOLLECTIONS_SOURCE: $HIPCOLLECTIONS_SOURCE"
+  # Keep overrides separate so a later default build still fetches the pinned tree.
+  stamp="$stamp-local-cuco"
+fi
 dep="$home/deps-$stamp"
 if [[ ! -f $dep/.ready ]]; then
   mkdir "$tmp/deps"
@@ -26,6 +49,11 @@ if [[ ! -f $dep/.ready ]]; then
   cp "$cache/CPM_0.40.2.cmake" "$tmp/deps/"
   while read -r name repo rev sha; do
     [[ -n $name && $name != \#* ]] || continue
+    if [[ $name == collections && -n ${HIPCOLLECTIONS_SOURCE:-} ]]; then continue; fi
+    if [[ $sha == git ]]; then
+      fetch_git "$tmp/deps/$name" "$repo" "$rev"
+      continue
+    fi
     archive="$cache/$name-$rev.tar.gz"
     fetch "$archive" "https://codeload.github.com/$repo/tar.gz/$rev" "$sha"
     mkdir "$tmp/deps/$name"
