@@ -11,8 +11,74 @@ build=$work/build
 reports=$work/reports
 arch=${TARGET_ARCH:-gfx938}
 case "$arch" in gfx936|gfx938) ;; *) echo "Unsupported target $arch" >&2; exit 2 ;; esac
-suites=" ${HIPDF_SUITES:-} "
-selected() { [[ "$suites" == *" $1 "* ]]; }
+read -ra requested <<< "${HIPDF_SUITES:-core}"
+selected() { [[ " ${requested[*]} " == *" $1 "* ]]; }
+tests=()
+core=OFF
+bench=OFF
+python_tests=OFF
+add_test() {
+  if [[ " ${tests[*]} " != *" $1 "* ]]; then tests+=("$1"); fi
+}
+for suite in "${requested[@]}"; do
+  case "$suite" in
+    core)
+      core=ON
+      for target in COLUMN_TEST TABLE_TEST REDUCTIONS_TEST GROUPBY_TEST SORT_TEST \
+                    STREAM_COMPACTION_TEST SEARCH_TEST STRINGS_TEST CSV_TEST JSON_TEST; do
+        add_test "$target"
+      done ;;
+    FILTER_DIRECT_TEST) add_test STREAM_COMPACTION_TEST ;;
+    join) add_test JOIN_TEST ;;
+    parquet) add_test PARQUET_TEST ;;
+    python|cudf_polars|dask_cudf) python_tests=ON ;;
+    benchmarks) bench=ON ;;
+    *)
+      [[ $suite =~ ^[A-Z][A-Z0-9_]*_TEST$ || $suite == STREAM_INTEROP ]] ||
+        { echo "Unknown suite: $suite" >&2; exit 2; }
+      add_test "$suite" ;;
+  esac
+done
+(( ${#requested[@]} )) || { echo "Empty test plan" >&2; exit 2; }
+has_test() { [[ " ${tests[*]} " == *" $1 "* ]]; }
+cpp_tests=OFF
+test_utils=$bench
+targets=(cudf)
+if (( ${#tests[@]} )); then
+  cpp_tests=ON
+  test_utils=ON
+  targets+=(generate_ctest_json cudf_identify_stream_usage_mode_cudf "${tests[@]}")
+  for test in "${tests[@]}"; do
+    if [[ $test == STREAM_* && $test != STREAM_COMPACTION_TEST ]]; then
+      targets+=(cudf_identify_stream_usage_mode_testing)
+      break
+    fi
+  done
+  if [[ $core == ON ]]; then
+    for test in JOIN_TEST PARQUET_TEST; do
+      if ! has_test "$test"; then targets+=("$test"); fi
+    done
+  fi
+  # FILTER_DIRECT_TEST reuses the stream compaction binary.
+  if [[ $arch == gfx938 ]] && has_test STREAM_COMPACTION_TEST; then add_test FILTER_DIRECT_TEST; fi
+fi
+if [[ $bench == ON ]]; then targets+=(benchmarks/all); fi
+echo "Architecture: $arch | Build: ${targets[*]} | CTest: ${tests[*]:-none} | Python: $python_tests"
+
+# Print the exact build and test list on a host without DTK.
+if [[ ${2:-} == --plan-only ]]; then exit 0; fi
+
+# Only a Python-only PR may use a trusted build of its exact base revision.
+reuse=OFF
+if [[ $cpp_tests == OFF && $bench == OFF && $python_tests == ON &&
+      -n ${HIPDF_BASE_BUILD_ROOT:-} && ${HIPDF_BASE_SHA:-} =~ ^[0-9a-f]{40}$ ]]; then
+  cached="$HIPDF_BASE_BUILD_ROOT/$HIPDF_BASE_SHA/$arch"
+  if [[ -s $cached/libcudf.so && -s $cached/cudf-config.cmake ]]; then
+    build=$cached
+    reuse=ON
+    echo "Reusing base libcudf from $build"
+  fi
+fi
 
 export ROCM_PATH=${DTK:-/opt/dtk}
 export HIP_PATH="$ROCM_PATH/hip"
@@ -46,50 +112,44 @@ if [[ -n ${GCC_INSTALL_DIR:-} ]]; then flags+=" --gcc-install-dir=$GCC_INSTALL_D
 hip_flags="--rocm-path=$ROCM_PATH --hip-path=$HIP_PATH -include hip/hip_runtime.h $flags"
 jit="--gpu-architecture=$arch;--rocm-device-lib-path=$ROCM_PATH/dcc/dccgcn/bitcode"
 jit+=";-I$HIPMM_SOURCE/cpp/include;-I$build/_deps/rmm-build/include;-I$LIBHIPCXX_SOURCE/include/libhipcxx"
-options=()
-if [[ -n ${HIPDF_CMAKE_INIT:-} ]]; then options+=(-C "$HIPDF_CMAKE_INIT"); fi
-if command -v ccache >/dev/null; then
-  options+=(-DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_HIP_COMPILER_LAUNCHER=ccache)
+if [[ $reuse == OFF ]]; then
+  options=()
+  if [[ -n ${HIPDF_CMAKE_INIT:-} ]]; then options+=(-C "$HIPDF_CMAKE_INIT"); fi
+  if command -v ccache >/dev/null; then
+    options+=(-DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_HIP_COMPILER_LAUNCHER=ccache)
+  fi
+  cmake -S "$root/cpp" -B "$build" -G Ninja "${options[@]}" \
+    -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS="$cpp_tests" -DCUDF_BUILD_TESTUTIL="$test_utils" \
+    -DCUDF_BUILD_STREAMS_TEST_UTIL="$cpp_tests" -DBUILD_BENCHMARKS="$bench" \
+    -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" -DCMAKE_HIP_COMPILER="$HIPCXX" \
+    -DCMAKE_HIP_COMPILER_ROCM_ROOT="$ROCM_PATH" -DCMAKE_HIP_ARCHITECTURES="$arch" \
+    -DCMAKE_CXX_FLAGS="$flags" -DCMAKE_HIP_FLAGS="$hip_flags" \
+    -DCUDF_USE_WARPSIZE_32=OFF -DCUDF_USE_SYSTEM_HIPCOMP=ON -Dhipcomp_DIR="$ROCM_PATH/lib/cmake/hipcomp" \
+    -DCPM_cuco_SOURCE="$HIPCOLLECTIONS_SOURCE" -DCPM_rmm_SOURCE="$HIPMM_SOURCE" \
+    -DCPM_libhipcxx_SOURCE="$LIBHIPCXX_SOURCE" -DCUDF_DTK_JIT_FLAGS="$jit"
+
+  cmake --build "$build" --target "${targets[@]}"
 fi
-bench=OFF
-if selected benchmarks; then bench=ON; fi
-cmake -S "$root/cpp" -B "$build" -G Ninja "${options[@]}" \
-  -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON -DCUDF_BUILD_TESTUTIL=ON \
-  -DCUDF_BUILD_STREAMS_TEST_UTIL=ON -DBUILD_BENCHMARKS="$bench" \
-  -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" -DCMAKE_HIP_COMPILER="$HIPCXX" \
-  -DCMAKE_HIP_COMPILER_ROCM_ROOT="$ROCM_PATH" -DCMAKE_HIP_ARCHITECTURES="$arch" \
-  -DCMAKE_CXX_FLAGS="$flags" -DCMAKE_HIP_FLAGS="$hip_flags" \
-  -DCUDF_USE_WARPSIZE_32=OFF -DCUDF_USE_SYSTEM_HIPCOMP=ON -Dhipcomp_DIR="$ROCM_PATH/lib/cmake/hipcomp" \
-  -DCPM_cuco_SOURCE="$HIPCOLLECTIONS_SOURCE" -DCPM_rmm_SOURCE="$HIPMM_SOURCE" \
-  -DCPM_libhipcxx_SOURCE="$LIBHIPCXX_SOURCE" -DCUDF_DTK_JIT_FLAGS="$jit"
 
-tests=(COLUMN_TEST TABLE_TEST REDUCTIONS_TEST GROUPBY_TEST SORT_TEST STREAM_COMPACTION_TEST
-       SEARCH_TEST STRINGS_TEST CSV_TEST JSON_TEST)
-targets=(cudf generate_ctest_json cudf_identify_stream_usage_mode_cudf "${tests[@]}" JOIN_TEST PARQUET_TEST)
-if selected benchmarks; then targets+=(benchmarks/all); fi
-cmake --build "$build" --target "${targets[@]}"
+if [[ $cpp_tests == ON ]]; then
+  pattern=$(IFS='|'; echo "${tests[*]}")
+  ctest --test-dir "$build" -R "^($pattern)$" --no-tests=error --output-on-failure \
+    --timeout 1200 --output-junit "$reports/ctest.xml"
 
-if [[ "$arch" == gfx938 ]]; then tests+=(FILTER_DIRECT_TEST); fi
-if selected join; then tests+=(JOIN_TEST); fi
-if selected parquet; then tests+=(PARQUET_TEST); fi
-pattern=$(IFS='|'; echo "${tests[*]}")
-ctest --test-dir "$build" -R "^($pattern)$" --no-tests=error --output-on-failure \
-  --timeout 1200 --output-junit "$reports/ctest.xml"
-
-# Use the real test binaries for the narrow regressions. A stale filter must fail CI.
-smoke() {
-  local target=$1 filter=$2
-  "$build/gtests/$target" --gtest_filter="$filter" --gtest_output="xml:$reports/$target.xml"
-}
-if ! selected join; then smoke JOIN_TEST 'JoinTest.HashJoinSingleWord*'; fi
-if ! selected parquet; then smoke PARQUET_TEST 'ParquetChunkedWriterTest.PartitionedHostBuffers'; fi
-python3 - "$reports" "${tests[@]}" <<'PY'
+  # Use the real test binaries for the narrow regressions. A stale filter must fail CI.
+  smoke() {
+    local target=$1 filter=$2
+    "$build/gtests/$target" --gtest_filter="$filter" --gtest_output="xml:$reports/$target.xml"
+  }
+  if [[ $core == ON ]] && ! has_test JOIN_TEST; then smoke JOIN_TEST 'JoinTest.HashJoinSingleWord*'; fi
+  if [[ $core == ON ]] && ! has_test PARQUET_TEST; then smoke PARQUET_TEST 'ParquetChunkedWriterTest.PartitionedHostBuffers'; fi
+  python3 - "$reports" "$core" "${tests[@]}" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 reports = Path(sys.argv[1])
-required = set(sys.argv[2:])
+required = set(sys.argv[3:])
 ran = {c.get("name") for c in ET.parse(reports / "ctest.xml").iter("testcase")
        if c.get("status") == "run" and c.find("skipped") is None}
 if required - ran:
@@ -99,14 +159,15 @@ for target, names in {
                   "HashJoinSingleWordMultipleMatches"},
     "PARQUET_TEST": {"PartitionedHostBuffers"},
 }.items():
-    if target not in required:
+    if sys.argv[2] == "ON" and target not in required:
         passed = {c.get("name") for c in ET.parse(reports / f"{target}.xml").iter("testcase")
                   if c.get("result") == "completed"}
         if names - passed:
             sys.exit(f"Missing {target} regressions: {names - passed}")
 PY
+fi
 
-if selected python; then
+if [[ $python_tests == ON ]]; then
   # Install the PR's extensions against the freshly built libcudf.
   python3 -m venv --system-site-packages "$work/venv"
   source "$work/venv/bin/activate"

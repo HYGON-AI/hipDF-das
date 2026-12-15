@@ -41,15 +41,17 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
+      - name: Verify test selection rules
+        run: python3 ci/test_hcu_plan.py
       - id: select
         shell: bash
         run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             # The first parent of GitHub's merge commit is the PR base.
             git diff --check HEAD^1 HEAD -- . ':!*.patch' ':!*.diff'
-            python3 ci/hcu-plan.py >> "$GITHUB_OUTPUT"
+            python3 ci/hcu-plan.py | tee -a "$GITHUB_OUTPUT"
           else
-            python3 ci/hcu-plan.py --both >> "$GITHUB_OUTPUT"
+            python3 ci/hcu-plan.py --both | tee -a "$GITHUB_OUTPUT"
           fi
 
   hcu:
@@ -74,6 +76,7 @@ jobs:
         env:
           TARGET_ARCH: ${{ matrix.arch }}
           HIPDF_SUITES: ${{ needs.plan.outputs.suites }}
+          HIPDF_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/hipdf/reports"
