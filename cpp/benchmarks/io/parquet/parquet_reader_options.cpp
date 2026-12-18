@@ -1,3 +1,5 @@
+// Modified by Hygon Information Technology Co., Ltd., 2026.
+
 /*
  * SPDX-FileCopyrightText: Copyright (c) 2022-2026, NVIDIA CORPORATION.
  * SPDX-License-Identifier: Apache-2.0

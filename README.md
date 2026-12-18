@@ -40,7 +40,7 @@ and ORC files.
 - The upstream repository is [AMD-Ecosystem/hipDF](https://github.com/AMD-Ecosystem/hipDF).
 - The baseline is commit [`2cc228cde4513e6df9768ca00610896136b53f17`](https://github.com/AMD-Ecosystem/hipDF/commit/2cc228cde4513e6df9768ca00610896136b53f17)
   on `amd-develop`.
-- AMD hipDF is a HIP port of [NVIDIA RAPIDS cuDF](https://github.com/rapidsai/cudf).
+- AMD hipDF is an Apache-2.0-licensed HIP port of [NVIDIA RAPIDS cuDF](https://github.com/rapidsai/cudf).
   See the [hipDF documentation](https://rocm.docs.amd.com/projects/hipDF/en/latest/)
   for upstream API details.
 
@@ -137,3 +137,6 @@ for test coverage and runner requirements. For a full CTest run, follow the
 This project is distributed under the [Apache License 2.0](LICENSE).
 [NOTICE.txt](NOTICE.txt) records AMD's MIT-licensed modifications and additions.
 See the individual source files for additional copyright notices and license terms.
+
+See [Third-party notices](THIRD_PARTY_NOTICES.md) for source provenance,
+compatibility patches, and native build dependencies.

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+
 /* SPDX-License-Identifier: Apache-2.0 */
 #include <cudf/column/column.hpp>
 #include <cudf/column/column_factories.hpp>

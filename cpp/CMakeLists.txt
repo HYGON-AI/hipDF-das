@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+# Modified by Hygon Information Technology Co., Ltd., 2026.
+
 # =============================================================================
 # cmake-format: off
 # SPDX-FileCopyrightText: Copyright (c) 2018-2026, NVIDIA CORPORATION.
@@ -1970,7 +1973,7 @@ if(CUDF_HCU_ARCH STREQUAL "gfx938")
                COMPILE_DEFINITIONS CUDF_GFX938_TUPLE_SORT)
   set_property(SOURCE src/join/sort_merge_join.cu APPEND PROPERTY
                COMPILE_DEFINITIONS CUDF_GFX938_JOIN_RUNS)
-  # Select OneSweep earlier for large INT32 sorted-order indices on BW1101.
+  # Select OneSweep earlier for large INT32 sorted-order indices on gfx938.
   set_property(SOURCE src/sort/sorted_order_radix.cu APPEND PROPERTY
                COMPILE_DEFINITIONS CUDF_INT32_RADIX_MERGE_LIMIT=524288)
 endif()
