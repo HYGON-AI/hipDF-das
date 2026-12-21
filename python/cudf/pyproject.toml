@@ -1,3 +1,5 @@
+# Modified by Hygon Information Technology Co., Ltd., 2026.
+
 # SPDX-FileCopyrightText: Copyright (c) 2021-2026, NVIDIA CORPORATION.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -33,7 +35,7 @@ requires = [
 [project]
 name = "amd-hipdf"
 dynamic = ["version"]
-description = "hipDF - GPU Dataframe for AMD GPUs"
+description = "hipDF - HIP-accelerated DataFrames for GPUs and Hygon HCUs"
 readme = { file = "README.md", content-type = "text/markdown" }
 authors = [
     { name = "Advanced Micro Devices, Inc." },

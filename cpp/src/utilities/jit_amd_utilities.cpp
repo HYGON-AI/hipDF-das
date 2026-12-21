@@ -1,3 +1,5 @@
+// Modified by Hygon Information Technology Co., Ltd., 2026.
+
 // MIT License
 //
 // Copyright (C) 2023-2026 Advanced Micro Devices, Inc. All rights reserved.

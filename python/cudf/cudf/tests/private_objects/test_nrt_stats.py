@@ -1,3 +1,5 @@
+# Modified by Hygon Information Technology Co., Ltd., 2026.
+
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026, NVIDIA CORPORATION.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -25,10 +27,11 @@
 import numpy as np
 import pytest
 import cudf
+from cudf.utils._hcu import hip_platform
 
 if getattr(cudf, "__is_hip_amd_port__", False):
     pytest.skip(
-        "This test is not supported on HIP/AMD platform (missing NRT implementation).",
+        f"This test is not supported on {hip_platform()} platform (missing NRT implementation).",
         allow_module_level=True,
     )
 

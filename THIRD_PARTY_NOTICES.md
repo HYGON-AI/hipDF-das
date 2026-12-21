@@ -21,7 +21,8 @@ at that baseline. Paths are relative to this repository.
 | CMake CUDA toolkit discovery | [FindCUDAToolkit.cmake](cpp/cmake/Modules/FindCUDAToolkit.cmake) | BSD-3-Clause |
 | Dask | [Dask integration](python/dask_cudf/dask_cudf) | [BSD-3-Clause notice](python/dask_cudf/dask_cudf/DASK_LICENSE.txt) |
 
-The HCU port separates existing row deduplication code from
+The [gfx936 compilation split](https://github.com/HYGON-AI/hipDF-das/commit/d1b34a5fd3662ee3be105083cff2371177c09fdf)
+separates existing row deduplication code from
 [`distinct_helpers.cu`](https://github.com/AMD-Ecosystem/hipDF/blob/2cc228cde4513e6df9768ca00610896136b53f17/cpp/src/stream_compaction/distinct_helpers.cu)
 into `distinct_helpers_impl.cuh` and three `gfx936_distinct_*.cu` files in
 [stream_compaction](cpp/src/stream_compaction). These files retain the
@@ -31,6 +32,22 @@ The HCU port also modifies [nvcomp.h](cpp/include/cudf/nvcomp.h) and
 [jit_amd_utilities.cpp](cpp/src/utilities/jit_amd_utilities.cpp) for codec
 dispatch and device-specific LLVM IR handling. The original AMD MIT notices
 remain in those files. Hygon's attribution appears in [NOTICE.txt](NOTICE.txt).
+
+## File provenance for the HCU port
+
+- [The empty Cython module](python/pylibcudf/pylibcudf/libcudf/copying.pyx)
+  was introduced in [the upstream pylibcudf setup](https://github.com/HYGON-AI/hipDF-das/commit/d7c0324f6741417f7da8657e4ca0611e81d38ebb).
+  It is a zero-byte source entry in [the Cython build](python/pylibcudf/pylibcudf/libcudf/CMakeLists.txt).
+  Its contents are identical to the [hipDF baseline](https://github.com/AMD-Ecosystem/hipDF/blob/2cc228cde4513e6df9768ca00610896136b53f17/python/pylibcudf/pylibcudf/libcudf/copying.pyx).
+  The [package metadata](python/pylibcudf/pyproject.toml) declares
+  `Apache-2.0 AND MIT`. The package LICENSE links to the root [LICENSE](LICENSE).
+- [snappy.cuh](cpp/src/io/comp/snappy.cuh) first appeared in
+  [the HCU Snappy validation change](https://github.com/HYGON-AI/hipDF-das/commit/7a3719ecfa9df90543aa5ec3615b0de4d79689fe).
+  The native decoder and the hipCOMP adapter share its parsing helpers.
+  The file retains its AMD notice and Apache-2.0 identifier.
+- [dtk-cython.py](cpp/scripts/dtk-gfx938/dtk-cython.py) is a compiler launcher
+  introduced in [the DTK port](https://github.com/HYGON-AI/hipDF-das/commit/255db0fbc3363708638e87a6f85e208db460ddcb).
+  It checks the Cython generator marker in its input before adapting HIP typedefs.
 
 ## HCU compatibility patches
 

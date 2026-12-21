@@ -1,3 +1,7 @@
+// Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+// SPDX-License-Identifier: Apache-2.0 AND MIT
+// Modified by Hygon Information Technology Co., Ltd., 2026.
+
 // MIT License
 //
 // Copyright (C) 2023-2026 Advanced Micro Devices, Inc. All rights reserved.

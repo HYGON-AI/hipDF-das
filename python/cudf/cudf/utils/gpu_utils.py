@@ -1,3 +1,5 @@
+# Modified by Hygon Information Technology Co., Ltd., 2026.
+
 # Copyright (c) 2020-2025, NVIDIA CORPORATION.
 
 # MIT License
@@ -291,4 +293,6 @@ def validate_setup():  # type: ignore[no-redef]
     if gpus_count > 0:
         return
     else:
-        warnings.warn("No AMD GPU detected")
+        from cudf.utils._hcu import is_hcu
+
+        warnings.warn("No HCU detected" if is_hcu() else "No AMD GPU detected")

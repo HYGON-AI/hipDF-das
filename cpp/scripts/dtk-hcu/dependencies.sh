@@ -2,14 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 # Sourced by build-hcu.sh. Only touch private, versioned dependency trees.
 fetch() {
-  local file=$1 url=$2 sha=$3
+  local file=$1 url=$2 sha=$3 label
+  label=${file##*/}
   if [[ ! -f $file ]]; then
     echo "Downloading ${file##*/}"
     curl -fsSL --connect-timeout 20 --retry 3 -o "$tmp/archive" "$url"
-    echo "$sha  $tmp/archive" | sha256sum --check --status || fail "Checksum mismatch: $url"
+    echo "$sha  $tmp/archive" | sha256sum --check --status || fail "Checksum mismatch: $label"
     mv "$tmp/archive" "$file"
   fi
-  echo "$sha  $file" | sha256sum --check --status || fail "Checksum mismatch: $file"
+  echo "$sha  $file" | sha256sum --check --status || fail "Checksum mismatch: $label"
 }
 
 # Use Git credentials for private repositories without putting tokens in URLs.

@@ -1,3 +1,5 @@
+# Modified by Hygon Information Technology Co., Ltd., 2026.
+
 # SPDX-FileCopyrightText: Copyright (c) 2025, NVIDIA CORPORATION.
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -7,6 +9,8 @@ import pandas as pd
 import pytest
 from catboost import CatBoostClassifier, CatBoostRegressor, Pool
 from sklearn.datasets import make_classification, make_regression
+
+from cudf.utils._hcu import hip_platform
 
 rng = np.random.default_rng(seed=42)
 
@@ -64,7 +68,7 @@ def test_catboost_regressor_with_dataframe(regression_data):
 # pytest: the same two fits complete in under a second outside it. Skipped as
 # with test_join_sort_correctness in test_ibis.py.
 @pytest.mark.skip(
-    reason="HIP/AMD: Test hangs sometimes due to assumed driver "
+    reason=f"{hip_platform()}: Test hangs sometimes due to assumed driver "
     "instabilities. To be supported in a future release."
 )
 def test_catboost_regressor_with_numpy(regression_data):
@@ -116,7 +120,7 @@ def test_catboost_with_pool_and_numpy(regression_data):
 # test_catboost_regressor_with_numpy is skipped. Assumed to be the same
 # driver issue.
 @pytest.mark.skip(
-    reason="HIP/AMD: Test hangs sometimes due to assumed driver "
+    reason=f"{hip_platform()}: Test hangs sometimes due to assumed driver "
     "instabilities. To be supported in a future release."
 )
 def test_catboost_with_categorical_features():

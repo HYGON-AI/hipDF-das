@@ -1,3 +1,5 @@
+# Modified by Hygon Information Technology Co., Ltd., 2026.
+
 # SPDX-FileCopyrightText: Copyright (c) 2019-2026, NVIDIA CORPORATION.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -29,7 +31,7 @@
 #   autoupdate_branch: ""
 #   autoupdate_commit_msg: "[pre-commit.ci] pre-commit autoupdate"
 #   autoupdate_schedule: quarterly
-#   skip: ["mypy", "verify-alpha-spec", "amd-copyright"]
+#   skip: ["mypy", "verify-alpha-spec", "check-copyright"]
 #   submodules: false
 
 repos:
@@ -107,8 +109,9 @@ repos:
         language: system
         verbose: true
         pass_filenames: false
-      - id: amd-copyright
-        name: amd-copyright
+      - id: check-copyright
+        name: Check copyright notices
+        alias: amd-copyright
         entry: bash -c "(! type license_verificator >/dev/null 2>&1) || license_verificator --pre-commit"
         language: system
         pass_filenames: false
@@ -243,7 +246,7 @@ repos:
       - id: ruff-format
   # NOTE(HIP/AMD): rapidsai verify-copyright is disabled because hipDF source files
   # carry AMD MIT copyright modifications that the upstream copyright checker rejects.
-  # Copyright verification is handled by the local `amd-copyright` hook above instead.
+  # Copyright verification is handled by the local `check-copyright` hook above instead.
   # - repo: https://github.com/rapidsai/pre-commit-hooks
   #   rev: v1.4.1
   #   hooks:

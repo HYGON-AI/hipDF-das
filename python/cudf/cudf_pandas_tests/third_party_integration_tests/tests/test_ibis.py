@@ -1,3 +1,5 @@
+# Modified by Hygon Information Technology Co., Ltd., 2026.
+
 # SPDX-FileCopyrightText: Copyright (c) 2023-2025, NVIDIA CORPORATION.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -5,6 +7,8 @@ import ibis
 import numpy as np
 import pandas as pd
 import pytest
+
+from cudf.utils._hcu import hip_platform
 
 ibis.options.interactive = False
 
@@ -21,7 +25,7 @@ def ibis_assert_equal(expect, got, rtol: float = 1e-7, atol: float = 0.0):
 pytestmark = [
     pytest.mark.assert_eq(fn=ibis_assert_equal),
     pytest.mark.skip(
-        reason="HIP/AMD: Test hangs sometimes due to assumed driver "
+        reason=f"{hip_platform()}: Test hangs sometimes due to assumed driver "
         "instabilities. To be supported in a future release."
     ),
 ]
@@ -156,7 +160,10 @@ def test_join_exact_ordering(ibis_table_num_str, ibis_table_num, join_type):
     return res
 
 
-@pytest.mark.skip(reason="HIP/AMD: Test hangs sometimes due to assumed driver instabilities. To be supported in a future release.")
+@pytest.mark.skip(
+    reason=f"{hip_platform()}: Test hangs sometimes due to assumed driver "
+    "instabilities. To be supported in a future release."
+)
 @pytest.mark.parametrize("join_type", ["inner", "left", "right"])
 def test_join_sort_correctness(ibis_table_num_str, ibis_table_num, join_type):
     """

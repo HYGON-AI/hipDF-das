@@ -1,3 +1,5 @@
+# Modified by Hygon Information Technology Co., Ltd., 2026.
+
 # SPDX-FileCopyrightText: Copyright (c) 2023-2026, NVIDIA CORPORATION.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -28,11 +30,12 @@ import pandas as pd
 import pytest
 
 import cudf
+from cudf.utils._hcu import hip_platform
 
 # Skip the entire file if running on the HIP AMD port
 if getattr(cudf, "__is_hip_amd_port__", False):
     pytest.skip(
-        "This test is not supported on HIP/AMD platform.",
+        f"This test is not supported on {hip_platform()} platform.",
         allow_module_level=True,
     )
 

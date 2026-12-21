@@ -1930,6 +1930,8 @@ if(CUDF_HCU_ARCH)
                  APPEND PROPERTY COMPILE_OPTIONS
                  -mllvm -amdgpu-early-inline-all=false -fno-inline-functions)
   endif()
+  set_property(SOURCE src/io/utilities/config_utils.cpp
+               APPEND PROPERTY COMPILE_DEFINITIONS CUDF_HCU_BUILD)
   target_compile_definitions(cudf PUBLIC CUDF_NO_128BIT_ATOMIC_RMW)
   set_property(SOURCE src/groupby/hash/groupby.cu
                       src/groupby/hash/compute_single_pass_aggs.cu

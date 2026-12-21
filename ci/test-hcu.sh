@@ -181,7 +181,8 @@ if [[ $python_tests == ON ]]; then
   if selected cudf_polars; then packages+=(cudf_polars); files+=(cudf_polars/tests/test_filter.py); fi
   if selected dask_cudf; then packages+=(dask_cudf); files+=(dask_cudf/dask_cudf/tests/test_dispatch.py); fi
   for package in "${packages[@]}"; do
-    python -m pip install --no-deps --no-build-isolation --force-reinstall "$root/python/$package"
+    echo "Installing Python component: $package"
+    python -m pip install --quiet --disable-pip-version-check --no-deps --no-build-isolation --force-reinstall "$root/python/$package"
   done
   python - "$build" <<'PY'
 import sys

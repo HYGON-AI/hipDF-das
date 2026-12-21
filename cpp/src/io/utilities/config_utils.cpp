@@ -1,3 +1,5 @@
+// Modified by Hygon Information Technology Co., Ltd., 2026.
+
 /*
  * SPDX-FileCopyrightText: Copyright (c) 2021-2026, NVIDIA CORPORATION.
  * SPDX-License-Identifier: Apache-2.0
@@ -75,7 +77,10 @@ enum class usage_policy : uint8_t { OFF, STABLE, ALWAYS };
 {
   auto const env_val = cudf::detail::getenv_or<std::string>("LIBCUDF_NVCOMP_POLICY", "STABLE");
   if (env_val == "OFF") {
-#if defined(__HIP_PLATFORM_AMD__) || defined(__HIP_PLATFORM_HCC__)
+#if defined(CUDF_HCU_BUILD)
+    CUDF_FAIL("LIBCUDF_NVCOMP_POLICY=OFF is not supported on hipDF. "
+              "HCU compression and decompression require hipCOMP.");
+#elif defined(__HIP_PLATFORM_AMD__) || defined(__HIP_PLATFORM_HCC__)
     // NOTE(HIP/AMD): hipDF requires nvcomp for compression/decompression support.
     // LIBCUDF_NVCOMP_POLICY=OFF is not supported on HIP/AMD platforms.
     CUDF_FAIL("LIBCUDF_NVCOMP_POLICY=OFF is not supported on hipDF. "

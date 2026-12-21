@@ -145,9 +145,12 @@ def install():
                 "To bypass this check (experimental, not recommended), set CUDF_PANDAS_BYPASS_XNACK_CHECK=1."
             )
         elif hsa_xnack == "0" and bypass_check and not is_mi300a:
+            from cudf.utils._hcu import is_hcu
+
+            driver = "HCU" if is_hcu(gfx_arch) else "AMDGPU"
             warnings.warn(
                 f"HSA_XNACK check bypassed. Current HSA_XNACK={hsa_xnack!r}. "
-                "This may cause crashes with managed memory operations on recent AMDGPU drivers.",
+                f"This may cause crashes with managed memory operations on recent {driver} drivers.",
                 UserWarning,
             )
 
