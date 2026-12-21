@@ -5,6 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import subprocess
 import sys
+import warnings
 
 import pytest
 
@@ -47,8 +48,18 @@ def test_no_device_diagnostics(monkeypatch, target, label, message):
     # An actual device takes precedence over a conflicting build target.
     assert is_hcu("gfx936")
     assert not is_hcu("gfx942")
-    with pytest.warns(UserWarning, match=f"^{message}$"):
+    with pytest.warns(UserWarning, match=f"^{message}$") as caught:
         validate_setup()
+    if label == "HCU":
+        # Check the source line echoed by the default warning formatter too.
+        for warning in caught:
+            rendered = warnings.formatwarning(
+                warning.message,
+                warning.category,
+                warning.filename,
+                warning.lineno,
+            )
+            assert "amd" not in rendered.removeprefix(warning.filename).lower()
 
 
 @pytest.mark.parametrize("dtk", [True, False])

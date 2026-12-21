@@ -295,4 +295,6 @@ def validate_setup():  # type: ignore[no-redef]
     else:
         from cudf.utils._hcu import is_hcu
 
-        warnings.warn("No HCU detected" if is_hcu() else "No AMD GPU detected")
+        # Python includes the source line of warnings.warn in stderr.
+        message = "No HCU detected" if is_hcu() else "No AMD GPU detected"
+        warnings.warn(message)
