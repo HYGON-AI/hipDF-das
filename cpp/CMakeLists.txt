@@ -1118,7 +1118,7 @@ add_library(
   src/utilities/getenv_or.cpp
   src/utilities/grid_1d.cu
   src/utilities/host_memory.cpp
-  src/utilities/jit_amd_utilities.cpp
+  src/utilities/jit_hip_utilities.cpp
   src/utilities/host_worker_pool.cpp
   src/utilities/linked_column.cpp
   src/utilities/logger.cpp
@@ -1610,7 +1610,7 @@ if(BUILD_ASAN)
       src/utilities/cuda_memcpy.cu
       src/utilities/default_stream.cpp
       src/utilities/host_memory.cpp
-      src/utilities/jit_amd_utilities.cpp
+      src/utilities/jit_hip_utilities.cpp
       src/utilities/linked_column.cpp
       src/utilities/prefetch.cpp
       src/utilities/stacktrace.cpp

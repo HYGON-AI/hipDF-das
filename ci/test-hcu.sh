@@ -95,7 +95,8 @@ export CMAKE_BUILD_PARALLEL_LEVEL=${CMAKE_BUILD_PARALLEL_LEVEL:-8}
 : "${HIPMM_SOURCE:?Set HIPMM_SOURCE to the prepared hipMM checkout}"
 : "${HIPCOLLECTIONS_SOURCE:?Set HIPCOLLECTIONS_SOURCE to hipCollections-das}"
 : "${LIBHIPCXX_SOURCE:?Set LIBHIPCXX_SOURCE to upstream libhipcxx}"
-"$CXX" --version
+aicc_version=$("$CXX" -dumpversion)
+printf 'HCU compiler: AICC (Clang %s)\n' "$aicc_version"
 cmake --version
 "$ROCM_PATH/bin/rocminfo" > "$work/devices"
 grep -Eq "Name:[[:space:]]+$arch([[:space:]:]|$)" "$work/devices" || {

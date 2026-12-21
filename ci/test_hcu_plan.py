@@ -44,6 +44,10 @@ class SelectionTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(plan(["cpp/src/" + path]), (True, ["gfx938"], [target]))
 
+    def test_hip_jit_source(self):
+        path = "cpp/src/utilities/jit_hip_utilities.cpp"
+        self.assertEqual(plan([path])[2], ["JIT_PARSER_TEST", "ROW_IR_TEST", "TRANSFORM_TEST"])
+
     def test_registered_sources(self):
         owners = selector["test_owners"]()
         self.assertEqual(owners["cpp/tests/io/parquet_common.cpp"],

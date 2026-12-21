@@ -71,7 +71,8 @@ log=$home/install.log
 exec > >(tee -a "$log") 2>&1
 trap 'rc=$?; echo "hipDF failed at line $LINENO (exit $rc). See $log. Re-run with the same settings to resume." >&2; exit "$rc"' ERR
 echo "=== hipDF $arch $(date -Is) jobs=$jobs prefix=$prefix ==="
-"$CXX" --version
+aicc_version=$("$CXX" -dumpversion)
+printf 'HCU compiler: AICC (Clang %s)\n' "$aicc_version"
 cmake --version
 ninja --version
 g++ --version | sed -n '1p'

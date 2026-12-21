@@ -70,7 +70,7 @@ MODULES = {
     "utilities/stream_pool.cpp": "STREAM_POOL_TEST",
     "utilities/type_dispatcher.cpp": "DISPATCHER_TEST",
     "utilities/traits.cpp": "TRAITS_TEST",
-    "utilities/jit_amd_utilities.cpp": "JIT_PARSER_TEST ROW_IR_TEST TRANSFORM_TEST",
+    "utilities/jit_hip_utilities.cpp": "JIT_PARSER_TEST ROW_IR_TEST TRANSFORM_TEST",
     "utilities/roaring_bitmap.cu": "ROARING_BITMAP_TEST",
     "io/cudftable.cpp": "CUDFTABLE_TEST",
     "io/functions.cpp": "CSV_TEST JSON_TEST ORC_TEST PARQUET_TEST",

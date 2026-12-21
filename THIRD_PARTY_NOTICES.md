@@ -29,7 +29,7 @@ into `distinct_helpers_impl.cuh` and three `gfx936_distinct_*.cu` files in
 original NVIDIA attribution.
 
 The HCU port also modifies [nvcomp.h](cpp/include/cudf/nvcomp.h) and
-[jit_amd_utilities.cpp](cpp/src/utilities/jit_amd_utilities.cpp) for codec
+[jit_hip_utilities.cpp](cpp/src/utilities/jit_hip_utilities.cpp) for codec
 dispatch and device-specific LLVM IR handling. The original AMD MIT notices
 remain in those files. Hygon's attribution appears in [NOTICE.txt](NOTICE.txt).
 
