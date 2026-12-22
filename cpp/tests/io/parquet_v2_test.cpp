@@ -28,6 +28,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+#include "jit/format.hpp"
 #include "parquet_common.hpp"
 
 #include <cudf_test/base_fixture.hpp>
@@ -38,7 +39,6 @@
 #include <cudf/io/parquet.hpp>
 
 #include <array>
-#include <format>
 #include <limits>
 #include <random>
 #include <string>
@@ -721,7 +721,7 @@ TEST_P(ParquetV2Test, CheckColumnOffsetIndex)
 
   // fixed length strings
   auto str1_elements = cudf::detail::make_counting_transform_iterator(
-    0, [](auto i) { return std::format("{:012d}", i); });
+    0, [](auto i) { return cudf::jit::format("{:012d}", i); });
   auto col0 = cudf::test::strings_column_wrapper(str1_elements, str1_elements + num_rows);
 
   auto col1_data = random_values<int8_t>(num_rows);
@@ -740,7 +740,7 @@ TEST_P(ParquetV2Test, CheckColumnOffsetIndex)
 
   // mixed length strings
   auto str2_elements =
-    cudf::detail::make_counting_transform_iterator(0, [](auto i) { return std::format("{}", i); });
+    cudf::detail::make_counting_transform_iterator(0, [](auto i) { return cudf::jit::format("{}", i); });
   auto col7 = cudf::test::strings_column_wrapper(str2_elements, str2_elements + num_rows);
 
   auto const expected = table_view{{col0, col1, col2, col3, col4, col5, col6, col7}};
@@ -810,7 +810,7 @@ TEST_P(ParquetV2Test, CheckColumnOffsetIndexNulls)
 
   // fixed length strings
   auto str1_elements = cudf::detail::make_counting_transform_iterator(
-    0, [](auto i) { return std::format("{:012d}", i); });
+    0, [](auto i) { return cudf::jit::format("{:012d}", i); });
   auto col0 = cudf::test::strings_column_wrapper(str1_elements, str1_elements + num_rows);
 
   auto col1_data = random_values<int8_t>(num_rows);
@@ -838,7 +838,7 @@ TEST_P(ParquetV2Test, CheckColumnOffsetIndexNulls)
 
   // mixed length strings
   auto str2_elements =
-    cudf::detail::make_counting_transform_iterator(0, [](auto i) { return std::format("{}", i); });
+    cudf::detail::make_counting_transform_iterator(0, [](auto i) { return cudf::jit::format("{}", i); });
   auto col7 = cudf::test::strings_column_wrapper(str2_elements, str2_elements + num_rows, valids);
 
   auto expected = table_view{{col0, col1, col2, col3, col4, col5, col6, col7}};
@@ -914,7 +914,7 @@ TEST_P(ParquetV2Test, CheckColumnOffsetIndexNullColumn)
 
   // fixed length strings
   auto str1_elements = cudf::detail::make_counting_transform_iterator(
-    0, [](auto i) { return std::format("{:012d}", i); });
+    0, [](auto i) { return cudf::jit::format("{:012d}", i); });
   auto col0 = cudf::test::strings_column_wrapper(str1_elements, str1_elements + num_rows);
 
   auto col1_data = random_values<int32_t>(num_rows);
@@ -928,7 +928,7 @@ TEST_P(ParquetV2Test, CheckColumnOffsetIndexNullColumn)
 
   // mixed length strings
   auto str2_elements =
-    cudf::detail::make_counting_transform_iterator(0, [](auto i) { return std::format("{}", i); });
+    cudf::detail::make_counting_transform_iterator(0, [](auto i) { return cudf::jit::format("{}", i); });
   auto col3 = cudf::test::strings_column_wrapper(str2_elements, str2_elements + num_rows);
 
   auto expected = table_view{{col0, col1, col2, col3}};

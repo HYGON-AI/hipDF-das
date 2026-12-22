@@ -1,3 +1,5 @@
+// Modified by Hygon Information Technology Co., Ltd., 2026.
+
 /*
  * SPDX-FileCopyrightText: Copyright (c) 2025-2026, NVIDIA CORPORATION.
  * SPDX-License-Identifier: Apache-2.0
@@ -5,6 +7,7 @@
 
 #pragma once
 
+#include "jit/format.hpp"
 #include "tests/io/parquet_common.hpp"
 
 #include <cudf_test/column_wrapper.hpp>
@@ -16,8 +19,6 @@
 #include <cudf/utilities/traits.hpp>
 
 #include <cuda/iterator>
-
-#include <format>
 
 /**
  * @brief Creates a strings column with a constant stringified value between 0 and 9999
@@ -31,7 +32,7 @@ cudf::test::strings_column_wrapper inline constant_strings(cudf::size_type value
   CUDF_EXPECTS(value >= 0 && value <= 9999, "String value must be between 0000 and 9999");
 
   auto elements = thrust::make_transform_iterator(cuda::make_constant_iterator(value),
-                                                  [](auto i) { return std::format("{:04d}", i); });
+                                                  [](auto i) { return cudf::jit::format("{:04d}", i); });
   return cudf::test::strings_column_wrapper(elements, elements + num_ordered_rows);
 }
 

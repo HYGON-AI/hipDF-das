@@ -1,3 +1,5 @@
+// Modified by Hygon Information Technology Co., Ltd., 2026.
+
 /*
  * SPDX-FileCopyrightText: Copyright (c) 2023-2026, NVIDIA CORPORATION.
  * SPDX-License-Identifier: Apache-2.0
@@ -25,6 +27,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+#include "jit/format.hpp"
 #include "parquet_common.hpp"
 
 #include <cudf_test/iterator_utilities.hpp>
@@ -34,7 +37,6 @@
 
 #include <src/io/parquet/compact_protocol_reader.hpp>
 
-#include <format>
 #include <string>
 
 // Global environment for temporary files
@@ -482,7 +484,7 @@ std::enable_if_t<std::is_same_v<T, cudf::string_view>, cudf::test::strings_colum
 ascending()
 {
   auto elements = cudf::detail::make_counting_transform_iterator(
-    0, [](auto i) { return std::format("{:09d}", i); });
+    0, [](auto i) { return cudf::jit::format("{:09d}", i); });
   return cudf::test::strings_column_wrapper(elements, elements + num_ordered_rows);
 }
 
@@ -491,7 +493,7 @@ std::enable_if_t<std::is_same_v<T, cudf::string_view>, cudf::test::strings_colum
 descending()
 {
   auto elements = cudf::detail::make_counting_transform_iterator(
-    0, [](auto i) { return std::format("{:09d}", static_cast<short>(num_ordered_rows - i)); });
+    0, [](auto i) { return cudf::jit::format("{:09d}", static_cast<short>(num_ordered_rows - i)); });
   return cudf::test::strings_column_wrapper(elements, elements + num_ordered_rows);
 }
 
@@ -500,7 +502,7 @@ std::enable_if_t<std::is_same_v<T, cudf::string_view>, cudf::test::strings_colum
 unordered()
 {
   auto elements = cudf::detail::make_counting_transform_iterator(
-    0, [](auto i) { return std::format("{:09d}", (i % 2 == 0) ? i : (num_ordered_rows - i)); });
+    0, [](auto i) { return cudf::jit::format("{:09d}", (i % 2 == 0) ? i : (num_ordered_rows - i)); });
   return cudf::test::strings_column_wrapper(elements, elements + num_ordered_rows);
 }
 

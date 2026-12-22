@@ -27,7 +27,7 @@ HCU job starts.
 | `cpp/tests/` | All executables that list the file in [ConfigureTest](../cpp/tests/CMakeLists.txt). Helpers fall back to their module or the core suite |
 | Public C++ headers, CMake files, HCU build scripts, CI or dependency manifests | Core suite on both architectures, plus any matching module tests |
 | Architecture-specific paths or changed HCU guards under `cpp/src` or `cpp/tests` | Run the selected tests on both architectures |
-| Python only | Build the Python packages and run the import, reduction, GroupBy and string checks. Polars and Dask changes add package-specific tests. Skip C++ test binaries |
+| Python only | Build the Python packages and run the import, no-device, reduction, GroupBy and string checks. Polars and Dask changes add package-specific tests. Skip C++ test binaries |
 | Benchmark sources only | Compile the C++ benchmarks without running them or building C++ test binaries |
 | Unrecognized code paths | Core suite |
 
@@ -58,8 +58,13 @@ for external contributors in repository Actions settings.
 Prepare the [AICC build environment](../cpp/dtk-hcu.md) in the runner image.
 Expose one matching HCU. Set absolute paths for HIPMM_SOURCE (with the DTK
 managed-pool compatibility patch already applied), HIPCOLLECTIONS_SOURCE and
-LIBHIPCXX_SOURCE. Include DTK 26.10 with libhiprtc.so.1 and amd_comgr, GCC 13,
-CMake 3.30.4+, Ninja, Git and Python 3.11+. Optional settings:
+LIBHIPCXX_SOURCE. Include DTK 26.10 with libhiprtc.so.1 and amd_comgr, GNU
+binutils (including `ld.bfd`), GCC C++ headers, CMake 3.30.4+, Ninja, Git
+and Python 3.11+. The C++ tests can use GCC 11.4 headers. Prebuilt Python
+dependencies may need a newer libstdc++ at runtime. In particular, bindings
+that reference `GLIBCXX_3.4.31` need a library that exports that version.
+
+Optional settings:
 
 - DTK defaults to /opt/dtk. Set GCC_INSTALL_DIR if the compiler cannot locate
   GCC. Supply the matching library paths via LIBRARY_PATH and LD_LIBRARY_PATH.
@@ -81,7 +86,8 @@ CMake 3.30.4+, Ninja, Git and Python 3.11+. Optional settings:
   and the project build and test dependencies in the image. Use CMake 3.30.4+
   for the Python packages. HIPDF_PYTHON_CMAKE_ARGS accepts additional
   semicolon-separated CMake arguments for scikit-build. Keep old cudf and
-  pylibcudf installations off PYTHONPATH.
+  pylibcudf installations off PYTHONPATH, along with old cudf_polars and
+  dask_cudf source trees.
 
 To reproduce the core job from the repository root in that environment:
 

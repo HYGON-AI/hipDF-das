@@ -357,6 +357,16 @@ ConfigureTest(
   GPUS 1
   PERCENT 100
 )
+# Reuse the host formatting fallback on systems without <format>.
+if(TARGET fmt::fmt-header-only)
+  set_property(
+    SOURCE io/parquet_common.cpp io/parquet_v2_test.cpp
+           io/experimental/hybrid_scan_filters_test.cpp io/experimental/hybrid_scan_test.cpp
+    APPEND PROPERTY INCLUDE_DIRECTORIES
+           "$<TARGET_PROPERTY:fmt::fmt-header-only,INTERFACE_INCLUDE_DIRECTORIES>"
+  )
+endif()
+
 ConfigureTest(
   PARQUET_TEST
   io/parquet_bloom_filter_test.cu
@@ -515,6 +525,12 @@ ConfigureTest(TABLE_TEST table/table_tests.cpp table/table_view_tests.cu)
 
 # ##################################################################################################
 # * row operator tests ----------------------------------------------------------------------------
+# Avoid pathological inlining of nested comparison kernels in this AICC test.
+if(CUDF_HCU_ARCH AND CMAKE_HIP_COMPILER MATCHES "/aillvm/bin/clang")
+  set_property(SOURCE row_operator/two_table_comparison_utilities.cu APPEND PROPERTY COMPILE_OPTIONS
+               -mllvm -amdgpu-early-inline-all=false -fno-inline-functions)
+endif()
+
 ConfigureTest(
   ROW_OPERATOR_TEST
   row_operator/row_operator_tests.cu

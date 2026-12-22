@@ -1,3 +1,5 @@
+// Modified by Hygon Information Technology Co., Ltd., 2026.
+
 /*
  * SPDX-FileCopyrightText: Copyright (c) 2020-2026, NVIDIA CORPORATION.
  * SPDX-License-Identifier: Apache-2.0
@@ -113,9 +115,9 @@ inline auto make_managed() { return rmm::mr::managed_memory_resource{}; }
 
 inline auto make_pool()
 {
-  auto const [free, total] = rmm::available_device_memory();
-  auto const min_alloc =
-    rmm::align_down(std::min(free, total / 10), rmm::CUDA_ALLOCATION_ALIGNMENT);
+  // Leave room for contiguous allocations larger than the initial pool on shared devices.
+  auto const free = rmm::available_device_memory().first;
+  auto const min_alloc = rmm::align_down(free / 10, rmm::CUDA_ALLOCATION_ALIGNMENT);
   return rmm::mr::pool_memory_resource{rmm::mr::cuda_memory_resource{}, min_alloc};
 }
 

@@ -111,8 +111,14 @@ macro(set_cudf_target_properties)
     cudf PRIVATE -mcmodel=large "$<$<COMPILE_LANGUAGE:CXX>:${CUDF_CXX_FLAGS}>"
                  "$<$<COMPILE_LANGUAGE:HIP>:${CUDF_GPU_FLAGS}>"
   )
-  target_link_options(cudf PRIVATE "$<HOST_LINK:-mcmodel=large>"
-                                   "$<$<CONFIG:Debug>:$<HOST_LINK:-fuse-ld=lld>>")
+  target_link_options(cudf PRIVATE "$<HOST_LINK:-mcmodel=large>")
+  if(CUDF_HCU_ARCH AND CMAKE_HIP_COMPILER MATCHES "/aillvm/bin/clang")
+    # DTK 26.10 LLD can break host exception propagation across libcudf.so.
+    # Select GNU ld only for the final host link. Device linking stays with AICC.
+    target_link_options(cudf PRIVATE "$<HOST_LINK:-fuse-ld=bfd>")
+  else()
+    target_link_options(cudf PRIVATE "$<$<CONFIG:Debug>:$<HOST_LINK:-fuse-ld=lld>>")
+  endif()
 
   target_compile_definitions(
     cudf PUBLIC "$<$<COMPILE_LANGUAGE:CXX>:${CUDF_CXX_DEFINITIONS}>"

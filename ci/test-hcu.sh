@@ -181,16 +181,17 @@ if [[ $python_tests == ON ]]; then
   source "$work/venv/bin/activate"
   export CMAKE_PREFIX_PATH="$build:$build/_deps/rmm-build:$ROCM_PATH${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
   hip_platform_cmake_args=$(IFS=';'; echo "${hip_platform_args[*]}")
-  export SKBUILD_CMAKE_ARGS="$hip_platform_cmake_args;-Dcudf_DIR=$build;-DCMAKE_HIP_ARCHITECTURES=$arch;-DCMAKE_HIP_COMPILER_ROCM_ROOT=$ROCM_PATH;-DCMAKE_HIP_FLAGS=$hip_flags;-DCMAKE_CXX_FLAGS=$flags;-DCMAKE_CXX_COMPILER_LAUNCHER=$root/cpp/scripts/dtk-gfx938/dtk-cython.py${HIPDF_PYTHON_CMAKE_ARGS:+;$HIPDF_PYTHON_CMAKE_ARGS}"
+  export SKBUILD_CMAKE_ARGS="$hip_platform_cmake_args;-Dcudf_DIR=$build;-DCMAKE_HIP_ARCHITECTURES=$arch;-DCMAKE_HIP_COMPILER_ROCM_ROOT=$ROCM_PATH;-DCMAKE_HIP_FLAGS=$hip_flags -I$ROCM_PATH/include;-DCMAKE_CXX_FLAGS=$flags;-DCMAKE_CXX_COMPILER_LAUNCHER=$root/cpp/scripts/dtk-gfx938/dtk-cython.py${HIPDF_PYTHON_CMAKE_ARGS:+;$HIPDF_PYTHON_CMAKE_ARGS}"
   cd "$work"
   packages=(pylibcudf cudf)
-  files=(cudf/hipdf/tests/test_import.py pylibcudf/tests/test_reduce.py
+  files=(cudf/hipdf/tests/test_import.py cudf/cudf/tests/test_no_device.py pylibcudf/tests/test_reduce.py
          cudf/cudf/tests/groupby/test_agg.py cudf/cudf/tests/series/methods/test_contains.py)
   if selected cudf_polars; then packages+=(cudf_polars); files+=(cudf_polars/tests/test_filter.py); fi
   if selected dask_cudf; then packages+=(dask_cudf); files+=(dask_cudf/dask_cudf/tests/test_dispatch.py); fi
   for package in "${packages[@]}"; do
     echo "Installing Python component: $package"
-    python -m pip install --quiet --disable-pip-version-check --no-deps --no-build-isolation --force-reinstall "$root/python/$package"
+    python -m pip install --quiet --disable-pip-version-check --no-deps --no-build-isolation --force-reinstall \
+      --config-settings=rapidsai.disable-cuda=true "$root/python/$package"
   done
   python - "$build" <<'PY'
 import sys
@@ -210,7 +211,10 @@ if not mapped or not all(lib.samefile(path) for path in mapped):
 PY
   for file in "${files[@]}"; do
     # Import compiled extensions from the installed wheel before the source tree.
-    python -m pytest -q --import-mode=append --timeout=240 --tb=short \
+    import_mode=append
+    # The Dask wheel excludes dask_cudf.tests. Collect its source test by path.
+    if [[ $file == dask_cudf/* ]]; then import_mode=importlib; fi
+    python -m pytest -q --import-mode="$import_mode" --timeout=240 --tb=short \
       --junitxml="$reports/${file//\//_}.xml" "$root/python/$file"
   done
 fi
