@@ -57,32 +57,48 @@ Modified by Hygon Information Technology Co., Ltd.
 
 ## Build and Integration
 
-Use a Linux x86-64 DTK 26.10 development container with access to the HCU devices
-and the host's `/opt/hyhal` directory. The C++ build has been tested on Ubuntu
-22.04 with AICC, GCC 11.4, CMake 3.29, and Ninja. See the
+Use a Linux x86-64 DTK 26.10 development container and mount the host's
+`/opt/hyhal` directory. The C++ build has been tested on Ubuntu 22.04 with
+AICC, GCC 11.4, CMake 3.29, and Ninja. The SDK must include the hipCOMP
+headers and library. The hipCOMP CMake package is optional. See the
 [HCU build guide](cpp/dtk-hcu.md) for the container command and prerequisites.
 
 The first build downloads [pinned dependencies](cpp/scripts/dtk-hcu/dependencies.txt).
 If hipCollections-das requires authentication, configure Git read access inside
 the container or set `HIPCOLLECTIONS_SOURCE` to an existing checkout.
 
-Choose the architecture that matches your device and run these commands from
-the repository root.
+### Build and install
+
+From the repository root, choose **one** of the following commands.
+
+For a single architecture, use `gfx938` or `gfx936`.
+
+```bash
+bash cpp/build-hcu.sh gfx938
+```
+
+For both architectures, quote the list to pass it as one argument. The script
+builds each target in turn and creates two separate installations.
+
+```bash
+bash cpp/build-hcu.sh 'gfx938;gfx936'
+```
+
+### Load and verify one installation
+
+The build script runs a smoke test automatically for each matching device
+architecture it detects. You can build without a device and run the test
+later on a matching HCU. With the default install paths, set `arch` to the
+**single** architecture of the device you will use.
 
 ```bash
 arch=gfx938  # or gfx936
-bash cpp/build-hcu.sh "$arch"
 source "cpp/build/hcu-$arch/install/env.sh"
 hipdf-smoke
 ```
 
 The smoke test prints `hipDF sum(1..1000) = 500500`. Source `env.sh` again in
 each new shell to use the installed library and the `hipdf-cxx` compiler wrapper.
-
-To build both architectures in one invocation, run
-`bash cpp/build-hcu.sh 'gfx938;gfx936'`. The script builds each target in turn.
-Source the matching `cpp/build/hcu-gfx938/install/env.sh` or
-`cpp/build/hcu-gfx936/install/env.sh` before running the example.
 
 ## Examples
 
