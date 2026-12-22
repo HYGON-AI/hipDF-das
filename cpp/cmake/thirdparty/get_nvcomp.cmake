@@ -28,11 +28,31 @@
 # =============================================================================
 
 # This function finds hipcomp and sets any additional necessary environment variables.
-option(CUDF_USE_SYSTEM_HIPCOMP "Use the hipcomp CMake package supplied by the platform" OFF)
+option(CUDF_USE_SYSTEM_HIPCOMP "Use the hipCOMP installation supplied by the platform" OFF)
 
 function(find_and_configure_hipcomp)
   if(CUDF_USE_SYSTEM_HIPCOMP)
-    find_package(hipcomp CONFIG REQUIRED)
+    find_package(hipcomp CONFIG QUIET)
+    if(NOT TARGET hipcomp::hipcomp)
+      # Some DTK images ship the headers and library without a CMake package.
+      find_path(hipcomp_include_dir hipcomp.h
+                HINTS "${hipcomp_ROOT}" "${CMAKE_HIP_COMPILER_ROCM_ROOT}" ENV ROCM_PATH
+                PATH_SUFFIXES include NO_CACHE REQUIRED)
+      foreach(header IN ITEMS hipcomp/lz4.h hipcomp/snappy.h)
+        if(NOT EXISTS "${hipcomp_include_dir}/${header}")
+          message(FATAL_ERROR "Missing hipCOMP header: ${hipcomp_include_dir}/${header}")
+        endif()
+      endforeach()
+      # Keep the headers and library from the same SDK.
+      find_library(hipcomp_library NAMES hipcomp
+                   PATHS "${hipcomp_include_dir}/.." PATH_SUFFIXES lib lib64
+                   NO_DEFAULT_PATH NO_CACHE REQUIRED)
+      add_library(hipcomp::hipcomp UNKNOWN IMPORTED)
+      set_target_properties(hipcomp::hipcomp PROPERTIES
+                            IMPORTED_LOCATION "${hipcomp_library}"
+                            INTERFACE_INCLUDE_DIRECTORIES "${hipcomp_include_dir}")
+      message(STATUS "Using system hipCOMP without a CMake package: ${hipcomp_library}")
+    endif()
     include(CheckCXXSourceCompiles)
     include(CMakePushCheckState)
     cmake_push_check_state(RESET)

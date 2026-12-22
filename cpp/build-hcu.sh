@@ -6,7 +6,9 @@ set -Eeuo pipefail
 fail() { echo "hipDF: $*" >&2; exit 1; }
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
   cat <<'HELP'
-bash cpp/build-hcu.sh [gfx936|gfx938]
+bash cpp/build-hcu.sh [gfx936|gfx938|'gfx938;gfx936']
+Pass both targets in either order to build two installations sequentially.
+For two targets, HIPDF_HOME and PREFIX are roots with a subdirectory per target.
 Build and install libcudf with the container's AICC, GCC, CMake >= 3.29 and Ninja.
 TARGET_ARCH overrides detection. HIPDF_HOME defaults to cpp/build/hcu-<arch>.
 PREFIX defaults to HIPDF_HOME/install. Set JOBS to limit parallelism.
@@ -20,6 +22,25 @@ fi
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 (( $# <= 1 )) || fail "See --help."
 [[ $(uname -sm) == "Linux x86_64" ]] || fail "Linux x86_64 required."
+# Host dispatch and JIT flags differ. Keep independent build trees and installs.
+requested=${1:-${TARGET_ARCH:-}}
+if [[ $requested == *';'* ]]; then
+  case "$requested" in
+    'gfx936;gfx938'|'gfx938;gfx936') ;;
+    *) fail "Expected gfx936, gfx938 or both separated by a single semicolon." ;;
+  esac
+  IFS=';' read -r -a targets <<< "$requested"
+  build_root="${HIPDF_HOME:-$src/cpp/build}"
+  export HIPDF_CACHE="${HIPDF_CACHE:-$build_root/hcu-cache}"
+  for target in "${targets[@]}"; do
+    target_home="$build_root/hcu-$target"
+    target_prefix="${PREFIX:+$PREFIX/$target}"
+    HIPDF_HOME="$target_home" PREFIX="${target_prefix:-$target_home/install}" \
+      bash "$src/cpp/build-hcu.sh" "$target"
+  done
+  exit 0
+fi
+
 dtk=$(realpath -m "${DTK:-/opt/dtk}")
 export ROCM_PATH=$dtk HIP_PATH=$dtk/hip
 hyhal=/opt/hyhal
@@ -32,8 +53,8 @@ export CMAKE_PREFIX_PATH="$dtk:$dtk/hip:$hyhal${CMAKE_PREFIX_PATH:+:$CMAKE_PREFI
 export PATH="$dtk/aillvm/bin:$dtk/bin:$PATH"
 export LD_LIBRARY_PATH="$dtk/lib:$dtk/hip/lib:$dtk/aillvm/lib:$dtk/dcc/lib:$hyhal/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export CC=$dtk/aillvm/bin/clang CXX=$dtk/aillvm/bin/clang++ HIPCXX=$dtk/aillvm/bin/clang++
-[[ -x $CXX && -x $CC && -f $dtk/lib/cmake/hipcomp/hipcomp-config.cmake && -f $dtk/lib/libhiprtc.so.1 ]] ||
-  fail "Missing AICC, hipCOMP or HIPRTC in $dtk. Use a DTK 26.10 development image."
+[[ -x $CXX && -x $CC && -f $dtk/lib/libhiprtc.so.1 ]] ||
+  fail "Missing AICC or HIPRTC in $dtk. Use a DTK 26.10 development image."
 for tool in cmake ninja curl patch tar sha256sum awk sed grep mktemp nproc git g++ python3 flock timeout tail sort tee ldd; do
   command -v "$tool" >/dev/null || fail "Missing $tool. Install build-essential git curl patch ninja-build python3 zlib1g-dev util-linux."
 done
@@ -45,7 +66,7 @@ if [[ -w /var/log && ! -d /var/log/hylog ]]; then mkdir -p /var/log/hylog; fi
 if [[ -x $dtk/bin/rocminfo ]]; then
   devices=$(timeout 25 "$dtk/bin/rocminfo" 2>/dev/null | awk '$1=="Name:" && $2~/^gfx[0-9]/ {sub(/:.*/,"",$2);print $2}' | sort -u || :)
 fi
-arch=${1:-${TARGET_ARCH:-$devices}}
+arch=${requested:-$devices}
 case "$arch" in gfx936|gfx938) ;; *) fail "Detected [$devices]. Specify gfx936 or gfx938 (see --help)." ;; esac
 if ! grep -qx "$arch" <<< "$devices"; then
   [[ $check != 1 ]] || fail "No $arch device visible."
@@ -108,7 +129,7 @@ cmake -S "$src/cpp" -B "$build" -G Ninja \
   -DRAPIDS_CMAKE_MODULE_PATH="$RAPIDS_CMAKE_MODULE_PATH" "-Drapids-cmake-dir=$RAPIDS_CMAKE_MODULE_PATH" \
   -DBUILD_SHARED_LIBS=ON -DBUILD_TESTS=OFF -DBUILD_BENCHMARKS=OFF -DCUDF_BUILD_TESTUTIL=OFF \
   -DCUDF_BUILD_STREAMS_TEST_UTIL=OFF -DUSE_NVTX=OFF -DGPU_WARNINGS_AS_ERRORS=OFF \
-  -DCUDF_USE_SYSTEM_HIPCOMP=ON -Dhipcomp_DIR="$dtk/lib/cmake/hipcomp" -DCUDF_USE_WARPSIZE_32=OFF \
+  -DCUDF_USE_SYSTEM_HIPCOMP=ON -Dhipcomp_ROOT="$dtk" -DCUDF_USE_WARPSIZE_32=OFF \
   -DCUDF_DTK_JIT_FLAGS="$jit" -DCUCO_DOWNLOAD_ROARING_TESTDATA=OFF -DROARING_USE_CPM=OFF \
   -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DCPM_DOWNLOAD_LOCATION="$dep/CPM_0.40.2.cmake" \
   -DCPM_bs_thread_pool_SOURCE="$dep/bs-thread-pool-tar" -DCPM_cuco_SOURCE="$collections" \

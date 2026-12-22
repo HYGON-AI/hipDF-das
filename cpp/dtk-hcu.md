@@ -1,9 +1,8 @@
 # Building hipDF on Hygon HCU
 
-Use DTK 26.10 with the AICC toolchain and wave64. Configure one build directory
-per target, either `gfx936` or `gfx938`. Host-side dispatch and some translation
-units differ between targets. A combined target list is rejected. A target ID
-with feature qualifiers keeps those qualifiers when passed to the compiler.
+Use DTK 26.10 with the AICC toolchain and wave64. The build script accepts
+one or both targets. Each CMake invocation takes a single architecture because
+host dispatch, compiled sources and JIT flags differ between targets.
 
 ## Quick start with DTK 26.10
 
@@ -32,6 +31,12 @@ DTK images provide GCC 11.4. The JIT host sources use fmt when the standard
 library lacks `<format>`. Keep Git, curl, patch, Python 3, GNU build tools,
 zlib development headers, hipCOMP and HIPRTC available.
 
+CMake uses the SDK's hipCOMP package when available. If the image lacks
+`lib/cmake/hipcomp`, it looks for `include/hipcomp.h`, `include/hipcomp/lz4.h`,
+`include/hipcomp/snappy.h` and `lib/libhipcomp.so` (or `lib64/libhipcomp.so`)
+under the same SDK prefix. Set `DTK` if the SDK is outside `/opt/dtk`.
+The build does not write to the SDK or download a replacement hipCOMP.
+
 This entry point installs the C++ shared library, headers, CMake exports and
 a small example. The example sums 1 through 1000 and checks for 500500.
 The script runs it automatically when a matching device is visible. To build
@@ -52,6 +57,32 @@ Set `HIPDF_CACHE` to a trusted directory to reuse the Git and archive cache.
 Use `JOBS` to adjust parallelism (default up to 8), `HIPDF_HOME` for the
 work directory and `PREFIX` for the install directory. Re-running the same
 command resumes an interrupted build. See `install.log` in the work directory.
+
+## Build both architectures
+
+Quote the semicolon so the shell passes the list as a single argument.
+The build script also accepts the list in `TARGET_ARCH`.
+
+```bash
+arch='gfx938;gfx936'
+bash cpp/build-hcu.sh "$arch"
+
+# On a gfx938 host, select the matching installation.
+source cpp/build/hcu-gfx938/install/env.sh
+hipdf-smoke
+```
+
+The builds run sequentially in the requested order and share a download
+cache. Each has its own build tree, log, installation and smoke test.
+The default install directories are `cpp/build/hcu-gfx938/install` and
+`cpp/build/hcu-gfx936/install`. With a custom `HIPDF_HOME`, each work tree
+is under `$HIPDF_HOME/hcu-<arch>`. With a custom `PREFIX`, installations
+go under `$PREFIX/<arch>`. Single-target paths are unchanged.
+
+With the default `CHECK=auto`, a target can be built without a matching
+device. Run its smoke test on a matching host before deployment.
+`CONFIGURE_ONLY=1` configures both build trees without compiling or installing.
+For manual CMake builds, set `CMAKE_HIP_ARCHITECTURES` separately for each tree.
 
 ## Manual build and test dependencies
 
@@ -106,7 +137,7 @@ cmake -S cpp -B "$build" -G Ninja \
   -DCMAKE_HIP_ARCHITECTURES="$arch" -DCUDF_USE_WARPSIZE_32=OFF \
   -DCMAKE_CXX_FLAGS="$flags" \
   -DCMAKE_HIP_FLAGS="--rocm-path=$ROCM_PATH --hip-path=$HIP_PATH -include hip/hip_runtime.h $flags" \
-  -DCUDF_USE_SYSTEM_HIPCOMP=ON -Dhipcomp_DIR="$ROCM_PATH/lib/cmake/hipcomp" \
+  -DCUDF_USE_SYSTEM_HIPCOMP=ON -Dhipcomp_ROOT="$ROCM_PATH" \
   -DCPM_cuco_SOURCE="$HIPCOLLECTIONS_SOURCE" \
   -DCPM_libhipcxx_SOURCE="$LIBHIPCXX_SOURCE" -DCPM_rmm_SOURCE="$HIPMM_SOURCE" \
   -DCUDF_DTK_JIT_FLAGS="$jit"

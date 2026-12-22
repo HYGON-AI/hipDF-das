@@ -79,6 +79,11 @@ hipdf-smoke
 The smoke test prints `hipDF sum(1..1000) = 500500`. Source `env.sh` again in
 each new shell to use the installed library and the `hipdf-cxx` compiler wrapper.
 
+To build both architectures in one invocation, run
+`bash cpp/build-hcu.sh 'gfx938;gfx936'`. The script builds each target in turn.
+Source the matching `cpp/build/hcu-gfx938/install/env.sh` or
+`cpp/build/hcu-gfx936/install/env.sh` before running the example.
+
 ## Examples
 
 The [sample CSV](cpp/examples/basic/4stock_5day.csv) contains five trading days
@@ -124,8 +129,8 @@ for test coverage and runner requirements. For a full CTest run, follow the
 
 ## Current Limitations
 
-- The HCU build targets Linux x86-64 and wave64. Build `gfx936` and `gfx938`
-  separately. A single build cannot target both architectures.
+- The HCU build targets Linux x86-64 and wave64. Each installation contains
+  a separate `libcudf.so` for its target architecture.
 - `cpp/build-hcu.sh` installs the C++ library, headers, CMake exports, and
   smoke test. Python bindings, the full test suite, and benchmarks require
   separate builds.
