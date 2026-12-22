@@ -64,7 +64,12 @@ CMake 3.30.4+, Ninja, Git and Python 3.11+. Optional settings:
 - DTK defaults to /opt/dtk. Set GCC_INSTALL_DIR if the compiler cannot locate
   GCC. Supply the matching library paths via LIBRARY_PATH and LD_LIBRARY_PATH.
 - HIPDF_CMAKE_INIT points to a CMake initial cache file for site-specific
-  package locations, CPM overrides and offline dependency paths.
+  package locations, CPM overrides and offline dependency paths. The runner
+  obtains the Clang resource headers from AICC for both C++ and Python builds.
+  No initial cache entry is needed for HIP compiler detection.
+- Use a fresh build directory when switching DTK compilers. If a local Arrow
+  source cache still contains the old unconditional `__host__` patch, refresh
+  that checkout from Arrow 21.0.0 before applying the current patch.
 - CMAKE_BUILD_PARALLEL_LEVEL defaults to 8. If available, ccache is used.
 - For Python-only PRs, HIPDF_BASE_BUILD_ROOT can point to a read-only
   collection of trusted libcudf build trees. The runner looks for

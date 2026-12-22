@@ -54,6 +54,7 @@ remain in those files. Hygon's attribution appears in [NOTICE.txt](NOTICE.txt).
 | Source | Local patch | Purpose |
 | --- | --- | --- |
 | [AMD-Ecosystem/hipMM at `dccfd94`](https://github.com/AMD-Ecosystem/hipMM/tree/dccfd94fc2d513abf3f9f62867e330433f9086e0), Apache-2.0 with AMD MIT contributions | [hipmm_optional_managed_pool.diff](cpp/cmake/thirdparty/patches/hipmm_optional_managed_pool.diff) | Guard managed memory pool APIs missing from DTK 26.10. |
+| [Apache Arrow 21.0.0](https://github.com/apache/arrow/tree/apache-arrow-21.0.0), Apache-2.0 | [arrow_fix_constexpr.diff](cpp/cmake/thirdparty/patches/arrow_fix_constexpr.diff), MIT | Restrict the host annotation on the decimal conversion helper to HIP compilation. |
 | [ROCm/numba-hip](https://github.com/ROCm/numba-hip) 0.1.6, MIT | [numba-dtk.patch](cpp/scripts/dtk-gfx938/numba-dtk.patch) | Select Clang bindings and resource directories in the optional legacy Python environment. |
 
 ## Native build dependencies

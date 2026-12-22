@@ -135,6 +135,8 @@ cmake -S cpp -B "$build" -G Ninja \
   -DCMAKE_HIP_COMPILER="$ROCM_PATH/aillvm/bin/clang++" \
   -DCMAKE_HIP_COMPILER_ROCM_ROOT="$ROCM_PATH" \
   -DCMAKE_HIP_ARCHITECTURES="$arch" -DCUDF_USE_WARPSIZE_32=OFF \
+  -DHIP_CLANG_INCLUDE_PATH="$("$HIPCXX" -print-resource-dir)/include" \
+  -DCMAKE_TRY_COMPILE_PLATFORM_VARIABLES=HIP_CLANG_INCLUDE_PATH \
   -DCMAKE_CXX_FLAGS="$flags" \
   -DCMAKE_HIP_FLAGS="--rocm-path=$ROCM_PATH --hip-path=$HIP_PATH -include hip/hip_runtime.h $flags" \
   -DCUDF_USE_SYSTEM_HIPCOMP=ON -Dhipcomp_ROOT="$ROCM_PATH" \

@@ -21,15 +21,16 @@
 # SOFTWARE.
 
 diff --git a/cpp/src/arrow/util/basic_decimal.h b/cpp/src/arrow/util/basic_decimal.h
-index b5404bb7b..f1fb3172e 100644
+index 638c4870f1..91466a3182 100644
 --- a/cpp/src/arrow/util/basic_decimal.h
 +++ b/cpp/src/arrow/util/basic_decimal.h
-@@ -202,7 +202,7 @@ class ARROW_EXPORT SmallBasicDecimal {
+@@ -202,6 +202,9 @@ class ARROW_EXPORT SmallBasicDecimal {
      return WordArray{static_cast<typename WordArray::value_type>(value_)};
    }
  
--  constexpr const WordArray little_endian_array() const {
-+  constexpr __host__ const WordArray little_endian_array() const {
++#if defined(__HIP__) && defined(__host__)
++  __host__
++#endif
+   constexpr const WordArray little_endian_array() const {
      return bit_util::little_endian::FromNative(
          WordArray{static_cast<typename WordArray::value_type>(value_)});
-   }

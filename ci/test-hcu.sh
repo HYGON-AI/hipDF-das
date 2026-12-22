@@ -109,6 +109,12 @@ g++ -std=c++17 -O2 -shared -fPIC -D__HIP_PLATFORM_AMD__ -I"$ROCM_PATH/include" \
   "$root/cpp/scripts/dtk-gfx938/dtk-rtc.cpp" -Wl,--no-as-needed "$ROCM_PATH/lib/libhiprtc.so.1" \
   -L"$ROCM_PATH/lib" -lamd_comgr -ldl -o "$work/rtc/libhiprtc.so.7"
 
+# DTK may also contain Clang 17. Use the selected compiler's headers in
+# HIP try_compile projects and in the Python extension builds.
+hip_platform_args=(
+  "-DHIP_CLANG_INCLUDE_PATH=$("$HIPCXX" -print-resource-dir)/include"
+  -DCMAKE_TRY_COMPILE_PLATFORM_VARIABLES=HIP_CLANG_INCLUDE_PATH
+)
 flags="-DRMM_NO_HIP_MANAGED_POOL_API -mcode-object-version=5"
 if [[ -n ${GCC_INSTALL_DIR:-} ]]; then flags+=" --gcc-install-dir=$GCC_INSTALL_DIR"; fi
 hip_flags="--rocm-path=$ROCM_PATH --hip-path=$HIP_PATH -include hip/hip_runtime.h $flags"
@@ -120,7 +126,7 @@ if [[ $reuse == OFF ]]; then
   if command -v ccache >/dev/null; then
     options+=(-DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_HIP_COMPILER_LAUNCHER=ccache)
   fi
-  cmake -S "$root/cpp" -B "$build" -G Ninja "${options[@]}" \
+  cmake -S "$root/cpp" -B "$build" -G Ninja "${options[@]}" "${hip_platform_args[@]}" \
     -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS="$cpp_tests" -DCUDF_BUILD_TESTUTIL="$test_utils" \
     -DCUDF_BUILD_STREAMS_TEST_UTIL="$cpp_tests" -DBUILD_BENCHMARKS="$bench" \
     -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" -DCMAKE_HIP_COMPILER="$HIPCXX" \
@@ -174,7 +180,8 @@ if [[ $python_tests == ON ]]; then
   python3 -m venv --system-site-packages "$work/venv"
   source "$work/venv/bin/activate"
   export CMAKE_PREFIX_PATH="$build:$build/_deps/rmm-build:$ROCM_PATH${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
-  export SKBUILD_CMAKE_ARGS="-Dcudf_DIR=$build;-DCMAKE_HIP_ARCHITECTURES=$arch;-DCMAKE_HIP_COMPILER_ROCM_ROOT=$ROCM_PATH;-DCMAKE_HIP_FLAGS=$hip_flags;-DCMAKE_CXX_FLAGS=$flags;-DCMAKE_CXX_COMPILER_LAUNCHER=$root/cpp/scripts/dtk-gfx938/dtk-cython.py${HIPDF_PYTHON_CMAKE_ARGS:+;$HIPDF_PYTHON_CMAKE_ARGS}"
+  hip_platform_cmake_args=$(IFS=';'; echo "${hip_platform_args[*]}")
+  export SKBUILD_CMAKE_ARGS="$hip_platform_cmake_args;-Dcudf_DIR=$build;-DCMAKE_HIP_ARCHITECTURES=$arch;-DCMAKE_HIP_COMPILER_ROCM_ROOT=$ROCM_PATH;-DCMAKE_HIP_FLAGS=$hip_flags;-DCMAKE_CXX_FLAGS=$flags;-DCMAKE_CXX_COMPILER_LAUNCHER=$root/cpp/scripts/dtk-gfx938/dtk-cython.py${HIPDF_PYTHON_CMAKE_ARGS:+;$HIPDF_PYTHON_CMAKE_ARGS}"
   cd "$work"
   packages=(pylibcudf cudf)
   files=(cudf/hipdf/tests/test_import.py pylibcudf/tests/test_reduce.py
