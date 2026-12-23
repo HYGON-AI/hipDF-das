@@ -1,68 +1,24 @@
 # hipDF pull request checks
 
-[hipdf-pr.yml](../.github/workflows/hipdf-pr.yml) checks the PR merge commit.
-New commits cancel the previous run for that PR.
+[Quality Gate](../.github/workflows/quality-gate.yml) runs the shared HYGON-AI
+checks on PRs targeting any branch. [HCU CI](../.github/workflows/hipdf-pr.yml)
+runs on same-repository PR updates or manual dispatch. For a fork, review the
+workflow and code before applying `ready hcu` with write access. Remove and
+reapply it after each new commit. Require fork workflow approval in repository
+settings and use isolated disposable runners without persistent credentials.
 
-GitHub-hosted jobs check whitespace in the diff (excluding patch files) and
-review dependency changes against existing advisories. Newly added dependencies
-with high or critical advisories fail the review. Enable the GitHub dependency
-graph and dependency review on the repository. The review only covers packages
-GitHub can identify. It does not inspect the contents of a DTK image.
+The build pool compiles gfx938 and gfx936. The single-card pool selects one
+archive using rocminfo, checks hipdf-smoke and runs core plus Join and Parquet
+regressions. Both jobs use the same absolute installation path. See the
+[build and test commands](../.agents/skills/build-hipdf-hcu/SKILL.md).
 
-## Selecting tests
+JUnit XML is retained for 14 days, including partial results on failure.
+The report job counts CTest targets and individual fixed regressions.
+The [PR reporter](../.github/workflows/hcu-pr-report.yml) runs from the
+default branch after merge and updates a single comment per PR.
 
-The planner compares the PR merge commit with its first parent. It combines
-the checks for every changed file, including both paths of a rename. The
-default target is gfx938. The workflow prints the selected suites before any
-HCU job starts.
-
-| Changed files | Checks |
-| --- | --- |
-| Only documentation, `img/`, LICENSE or NOTICE.txt | GitHub-hosted checks only |
-| `cpp/src/groupby/`, `rolling/`, `quantiles/`, `strings/` or `join/` | The corresponding test executable, e.g. `GROUPBY_TEST` |
-| `cpp/src/sort/` | `SORT_TEST` and `IS_SORTED_TEST` |
-| `cpp/src/io/orc/`, `csv/` or `comp/` | ORC, CSV or compression tests, respectively |
-| `cpp/src/io/parquet/` | Parquet, hybrid scan and deletion vector tests |
-| `cpp/src/io/statistics/` | Both ORC and Parquet tests |
-| `cpp/tests/` | All executables that list the file in [ConfigureTest](../cpp/tests/CMakeLists.txt). Helpers fall back to their module or the core suite |
-| Public C++ headers, CMake files, HCU build scripts, CI or dependency manifests | Core suite on both architectures, plus any matching module tests |
-| Architecture-specific paths or changed HCU guards under `cpp/src` or `cpp/tests` | Run the selected tests on both architectures |
-| Python only | Build the Python packages and run the import, no-device, reduction, GroupBy and string checks. Polars and Dask changes add package-specific tests. Skip C++ test binaries |
-| Benchmark sources only | Compile the C++ benchmarks without running them or building C++ test binaries |
-| Unrecognized code paths | Core suite |
-
-The [selector](hcu-plan.py) maps source paths to CTest targets. The
-[runner](test-hcu.sh) builds the selected executables and their prerequisites.
-For example, a GroupBy-only change builds libcudf and GROUPBY_TEST with its
-test helpers. It skips both JOIN_TEST and PARQUET_TEST.
-
-The core suite covers columns, tables, reductions, grouping, sorting,
-compaction, search, strings, CSV and JSON. It adds three Join regressions
-and one Parquet regression unless the corresponding full target is selected.
-On gfx938, selecting STREAM_COMPACTION_TEST also runs FILTER_DIRECT_TEST
-using the same binary. Manual dispatch runs the core suite on both targets.
-
-GitHub retains the job logs and JUnit reports as artifacts for 14 days.
-The runner removes the temporary files after upload.
-
-## Runner setup
-
-Use dedicated Linux x64 runners with labels `self-hosted`, `linux`, `x64`,
-`hipdf-ephemeral` and either `gfx938` or `gfx936`. These labels only route
-jobs. Provision a new isolated VM or equivalent for each job, register it
-with `--ephemeral`, then destroy it. PRs can run arbitrary code. Do not
-attach a persistent developer machine, host Docker socket, credentials,
-shared writable caches or access to private services. Configure approval
-for external contributors in repository Actions settings.
-
-Prepare the [AICC build environment](../cpp/dtk-hcu.md) in the runner image.
-Expose one matching HCU. Set absolute paths for HIPMM_SOURCE (with the DTK
-managed-pool compatibility patch already applied), HIPCOLLECTIONS_SOURCE and
-LIBHIPCXX_SOURCE. Include DTK 26.10 with libhiprtc.so.1 and amd_comgr, GNU
-binutils (including `ld.bfd`), GCC C++ headers, CMake 3.30.4+, Ninja, Git
-and Python 3.11+. The C++ tests can use GCC 11.4 headers. Prebuilt Python
-dependencies may need a newer libstdc++ at runtime. In particular, bindings
-that reference `GLIBCXX_3.4.31` need a library that exports that version.
+The standalone selector in hcu-plan.py can still be used locally.
+The following settings apply to direct invocations of test-hcu.sh.
 
 Optional settings:
 
