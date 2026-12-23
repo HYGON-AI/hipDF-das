@@ -89,7 +89,7 @@ export HIP_VISIBLE_DEVICES=${HIP_VISIBLE_DEVICES:-0}
 export AMDGPU_TARGETS=$arch GPU_TARGETS=$arch CUDF_CMAKE_HIP_ARCHITECTURES=$arch
 export RAPIDS_CMAKE_HIP_ARCHITECTURES=$arch JITIFY_DEFAULT_PREPROCESSING_ARCHITECTURES=$arch
 export LIBCUDF_KERNEL_CACHE_PATH="$work/jit"
-export LD_LIBRARY_PATH="$build:$work/rtc:$ROCM_PATH/lib:$ROCM_PATH/hip/lib:$ROCM_PATH/aillvm/lib:$ROCM_PATH/dcc/lib:/opt/hyhal/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH="$build:$work/rtc:$ROCM_PATH/lib:$ROCM_PATH/lib64:$ROCM_PATH/hip/lib:$ROCM_PATH/aillvm/lib:$ROCM_PATH/dcc/lib:/opt/hyhal/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export CMAKE_BUILD_PARALLEL_LEVEL=${CMAKE_BUILD_PARALLEL_LEVEL:-8}
 
 : "${HIPMM_SOURCE:?Set HIPMM_SOURCE to the prepared hipMM checkout}"
@@ -106,8 +106,8 @@ grep -Eq "Name:[[:space:]]+$arch([[:space:]:]|$)" "$work/devices" || {
 
 mkdir -p "$work/rtc" "$work/jit"
 g++ -std=c++17 -O2 -shared -fPIC -D__HIP_PLATFORM_AMD__ -I"$ROCM_PATH/include" \
-  "$root/cpp/scripts/dtk-gfx938/dtk-rtc.cpp" -Wl,--no-as-needed "$ROCM_PATH/lib/libhiprtc.so.1" \
-  -L"$ROCM_PATH/lib" -lamd_comgr -ldl -o "$work/rtc/libhiprtc.so.7"
+  "$root/cpp/scripts/dtk-gfx938/dtk-rtc.cpp" -Wl,--no-as-needed \
+  -L"$ROCM_PATH/lib" -L"$ROCM_PATH/lib64" -l:libhiprtc.so.1 -lamd_comgr -ldl -o "$work/rtc/libhiprtc.so.7"
 
 # DTK may also contain Clang 17. Use the selected compiler's headers in
 # HIP try_compile projects and in the Python extension builds.

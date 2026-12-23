@@ -51,9 +51,9 @@ if [[ ! -r $dtk/include/hsa/hsa.h && ! -r $hyhal/include/hsa/hsa.h ]]; then
 fi
 export CMAKE_PREFIX_PATH="$dtk:$dtk/hip:$hyhal${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
 export PATH="$dtk/aillvm/bin:$dtk/bin:$PATH"
-export LD_LIBRARY_PATH="$dtk/lib:$dtk/hip/lib:$dtk/aillvm/lib:$dtk/dcc/lib:$hyhal/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH="$dtk/lib:$dtk/lib64:$dtk/hip/lib:$dtk/aillvm/lib:$dtk/dcc/lib:$hyhal/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export CC=$dtk/aillvm/bin/clang CXX=$dtk/aillvm/bin/clang++ HIPCXX=$dtk/aillvm/bin/clang++
-[[ -x $CXX && -x $CC && -f $dtk/lib/libhiprtc.so.1 ]] ||
+[[ -x $CXX && -x $CC && ( -f $dtk/lib/libhiprtc.so.1 || -f $dtk/lib64/libhiprtc.so.1 ) ]] ||
   fail "Missing AICC or HIPRTC in $dtk. Use a DTK 26.10 development image."
 for tool in cmake ninja curl patch tar sha256sum awk sed grep mktemp nproc git g++ python3 flock timeout tail sort tee ldd; do
   command -v "$tool" >/dev/null || fail "Missing $tool. Install build-essential git curl patch ninja-build python3 zlib1g-dev util-linux."
@@ -110,8 +110,8 @@ export LD_LIBRARY_PATH="$home/rtc:$LD_LIBRARY_PATH"
 mkdir -p "$home/rtc"
 if [[ ! -s $home/rtc/libhiprtc.so.7 || $src/cpp/scripts/dtk-gfx938/dtk-rtc.cpp -nt $home/rtc/libhiprtc.so.7 ]]; then
   g++ -std=c++17 -O2 -shared -fPIC -D__HIP_PLATFORM_AMD__ -I"$dtk/include" \
-    "$src/cpp/scripts/dtk-gfx938/dtk-rtc.cpp" -Wl,--no-as-needed "$dtk/lib/libhiprtc.so.1" \
-    -L"$dtk/lib" -lamd_comgr -ldl -o "$home/rtc/libhiprtc.so.7.tmp"
+    "$src/cpp/scripts/dtk-gfx938/dtk-rtc.cpp" -Wl,--no-as-needed \
+    -L"$dtk/lib" -L"$dtk/lib64" -l:libhiprtc.so.1 -lamd_comgr -ldl -o "$home/rtc/libhiprtc.so.7.tmp"
   mv "$home/rtc/libhiprtc.so.7.tmp" "$home/rtc/libhiprtc.so.7"
 fi
 flags="-I$hyhal/include -DRMM_NO_HIP_MANAGED_POOL_API --gcc-install-dir=$gcc"
@@ -159,7 +159,7 @@ export HIPDF_GCC_DIR="$gcc"
 export HIPDF_HYHAL="$hyhal"
 export HIPDF_ARCH="$arch" JITIFY_DEFAULT_PREPROCESSING_ARCHITECTURES="$arch"
 export PATH="$prefix/bin:$dtk/aillvm/bin:$dtk/bin:\$PATH"
-export LD_LIBRARY_PATH="$prefix/lib:$prefix/lib/hipdf:$dtk/lib:$dtk/hip/lib:$dtk/aillvm/lib:$dtk/dcc/lib:$hyhal/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH="$prefix/lib:$prefix/lib/hipdf:$dtk/lib:$dtk/lib64:$dtk/hip/lib:$dtk/aillvm/lib:$dtk/dcc/lib:$hyhal/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
 export CMAKE_PREFIX_PATH="$prefix:$prefix/lib/rapids/cmake:$dtk:$dtk/hip\${CMAKE_PREFIX_PATH:+:\$CMAKE_PREFIX_PATH}"
 ENV
 cat >"$prefix/bin/hipdf-cxx" <<'CXX'

@@ -153,16 +153,17 @@ nested-key GroupBy uses global memory and nested membership uses scalar probes.
 
 ## Runtime compilation and Python
 
-Some DTK releases ship HIP 7 headers with `libhiprtc.so.1`. For JIT tests
-that require the DTK name lookup and launch option workarounds, build a
-private forwarding library before preprocessing kernels or running tests:
+Some DTK releases ship HIP 7 headers with `libhiprtc.so.1`. The build and CI
+scripts search `lib` and then `lib64` for HIPRTC and COMGR independently.
+For a manual build, create the private forwarding library before preprocessing
+kernels or running JIT tests.
 
 ```bash
 mkdir -p "$build/rtc"
-g++ -std=c++17 -O2 -shared -fPIC -D__HIP_PLATFORM_AMD__ -I/opt/dtk/include \
-  cpp/scripts/dtk-gfx938/dtk-rtc.cpp -Wl,--no-as-needed /opt/dtk/lib/libhiprtc.so.1 \
-  -L/opt/dtk/lib -lamd_comgr -ldl -o "$build/rtc/libhiprtc.so.7"
-export LD_LIBRARY_PATH="$build/rtc:${LD_LIBRARY_PATH:-}"
+g++ -std=c++17 -O2 -shared -fPIC -D__HIP_PLATFORM_AMD__ -I"$ROCM_PATH/include" \
+  cpp/scripts/dtk-gfx938/dtk-rtc.cpp -Wl,--no-as-needed \
+  -L"$ROCM_PATH/lib" -L"$ROCM_PATH/lib64" -l:libhiprtc.so.1 -lamd_comgr -ldl -o "$build/rtc/libhiprtc.so.7"
+export LD_LIBRARY_PATH="$build/rtc:$ROCM_PATH/lib:$ROCM_PATH/lib64:$ROCM_PATH/hip/lib:$ROCM_PATH/aillvm/lib:$ROCM_PATH/dcc/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 ```
 
 When Cython emits incompatible HIP enum or union spellings, use
