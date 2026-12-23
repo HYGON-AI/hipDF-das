@@ -2,4 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
 self-hosted-runner:
-  labels: [hipdf-ephemeral, gfx936, gfx938]
+  labels:
+    - hygon-build
+    - hygon-bw1100-1card
