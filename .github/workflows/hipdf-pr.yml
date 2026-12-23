@@ -28,13 +28,17 @@ jobs:
       pull-requests: read
     steps:
       - name: Check current PR and label actor
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
           script: |
             if (context.eventName === 'workflow_dispatch') return
-            const event = context.payload.pull_request
-            const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: event.number})
-            if (pr.state !== 'open' || pr.head.sha !== event.head.sha || pr.base.sha !== event.base.sha)
+            const {PR_NUMBER, HEAD_SHA, BASE_SHA} = process.env
+            const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: Number(PR_NUMBER)})
+            if (pr.state !== 'open' || pr.head.sha !== HEAD_SHA || pr.base.sha !== BASE_SHA)
               return core.setFailed('PR changed since approval')
             if (pr.head.repo.full_name === process.env.GITHUB_REPOSITORY) return
             const {data} = await github.rest.repos.getCollaboratorPermissionLevel({
