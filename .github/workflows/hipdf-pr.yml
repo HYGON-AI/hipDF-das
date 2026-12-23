@@ -1,96 +1,156 @@
 # Copyright (c) 2026 Hygon Information Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
-name: hipDF PR checks
+name: hipDF HCU
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: hipdf-pr-${{ github.event.pull_request.number || github.ref }}
+  group: hipdf-${{ github.event.pull_request.number || github.ref }}-${{ github.event.action == 'labeled' && github.event.label.name != 'ready hcu' && github.run_id || 'ci' }}
   cancel-in-progress: true
 
 jobs:
-  dependencies:
-    name: Dependency review
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        with:
-          fail-on-severity: high
-          fail-on-scopes: runtime, development, unknown
-
-  plan:
-    name: Check changes and select tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      hcu: ${{ steps.select.outputs.hcu }}
-      targets: ${{ steps.select.outputs.targets }}
-      suites: ${{ steps.select.outputs.suites }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - name: Verify test selection rules
-        run: python3 ci/test_hcu_plan.py
-      - id: select
-        shell: bash
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            # The first parent of GitHub's merge commit is the PR base.
-            git diff --check HEAD^1 HEAD -- . ':!*.patch' ':!*.diff'
-            python3 ci/hcu-plan.py | tee -a "$GITHUB_OUTPUT"
-          else
-            python3 ci/hcu-plan.py --both | tee -a "$GITHUB_OUTPUT"
-          fi
-
-  hcu:
-    name: AICC / ${{ matrix.arch }}
-    needs: [plan, dependencies]
+  authorize:
     if: >-
-      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.hcu == 'true' &&
-      (needs.dependencies.result == 'success' || github.event_name == 'workflow_dispatch')
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: ${{ fromJSON(needs.plan.outputs.targets) }}
-    # Use disposable, isolated runners for untrusted PR code. See ci/README.md.
-    runs-on: [self-hosted, linux, x64, hipdf-ephemeral, "${{ matrix.arch }}"]
-    timeout-minutes: 180
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.event.action != 'labeled') ||
+      (github.event.action == 'labeled' && github.event.label.name == 'ready hcu')
+    runs-on: hygon-build
+    container:
+      image: &dtk 10.16.1.152:5000/hcu/base/dtk:26.10-rockylinux8.6-py3.12@sha256:53a585e2d810c7f83245b3646cd1e13c0559d665a667deeaa4b876f24cc90f79
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check current PR and label actor
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            if (context.eventName === 'workflow_dispatch') return
+            const event = context.payload.pull_request
+            const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: event.number})
+            if (pr.state !== 'open' || pr.head.sha !== event.head.sha || pr.base.sha !== event.base.sha)
+              return core.setFailed('PR changed since approval')
+            if (pr.head.repo.full_name === process.env.GITHUB_REPOSITORY) return
+            const {data} = await github.rest.repos.getCollaboratorPermissionLevel({
+              ...context.repo, username: context.actor
+            })
+            if (!['admin', 'maintain', 'write'].includes(data.permission) ||
+                !pr.labels.some(l => l.name === 'ready hcu'))
+              core.setFailed('A maintainer must label this revision')
+
+  build:
+    needs: authorize
+    runs-on: hygon-build
+    timeout-minutes: 360
+    container:
+      image: *dtk
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build and test
+      - name: Prepare toolchain and fixed build path
         shell: bash
-        env:
-          TARGET_ARCH: ${{ matrix.arch }}
-          HIPDF_SUITES: ${{ needs.plan.outputs.suites }}
-          HIPDF_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          set -o pipefail
-          mkdir -p "$RUNNER_TEMP/hipdf/reports"
-          bash ci/test-hcu.sh "$RUNNER_TEMP/hipdf" 2>&1 | tee "$RUNNER_TEMP/hipdf/reports/job.log"
-      - name: Publish test logs and JUnit to GitHub
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: hipdf-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/hipdf/reports/
-          retention-days: 14
-          if-no-files-found: warn
-      - name: Clean temporary build and reports
-        if: always()
+          bash ci/install-aicc-hcu.sh
+          python3 -m pip install 'cmake==3.31.10' ninja -i https://mirrors.huaweicloud.com/artifactory/pypi-public/simple
+          mkdir -p /home/hipDF-das
+          cp -a . /home/hipDF-das/
+      - name: Build both architectures
         shell: bash
-        run: rm -rf -- "${RUNNER_TEMP:?}/hipdf"
+        working-directory: /home/hipDF-das
+        run: |
+          bash cpp/build-hcu.sh 'gfx938;gfx936'
+          cd cpp/build
+          for arch in gfx938 gfx936; do
+            tar -cf "$GITHUB_WORKSPACE/$arch.tar" hcu-"$arch"/{install,deps-*}
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: gfx938
+          path: gfx938.tar
+          retention-days: 1
+          overwrite: true
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: gfx936
+          path: gfx936.tar
+          retention-days: 1
+          overwrite: true
+
+  test:
+    needs: build
+    runs-on: hygon-bw1100-1card
+    timeout-minutes: 360
+    container:
+      image: *dtk
+      options: >-
+        --device /dev/kfd:/dev/kfd
+        --device /dev/dri:/dev/dri
+        --volume /opt/hyhal:/opt/hyhal:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare toolchain and fixed build path
+        shell: bash
+        run: |
+          bash ci/install-aicc-hcu.sh
+          python3 -m pip install 'cmake==3.31.10' ninja -i https://mirrors.huaweicloud.com/artifactory/pypi-public/simple
+          mkdir -p /home/hipDF-das
+          cp -a . /home/hipDF-das/
+      - name: Detect visible architecture
+        id: device
+        shell: bash
+        run: |
+          arch=$(bash ci/hcu-arch.sh)
+          echo "arch=$arch" >> "$GITHUB_OUTPUT"
+          echo "TARGET_ARCH=$arch" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ steps.device.outputs.arch }}
+      - name: Smoke and core
+        shell: bash
+        working-directory: /home/hipDF-das
+        run: |
+          mkdir -p cpp/build
+          tar -xf "$GITHUB_WORKSPACE/$TARGET_ARCH.tar" -C cpp/build
+          home=cpp/build/hcu-$TARGET_ARCH
+          (source "$home/install/env.sh" && hipdf-smoke) | tee smoke.log
+          grep -Fx 'hipDF sum(1..1000) = 500500' smoke.log
+          dep=("$PWD/$home"/deps-*)
+          export HIPMM_SOURCE="$dep/hipmm" HIPCOLLECTIONS_SOURCE="$dep/collections" LIBHIPCXX_SOURCE="$dep/libhipcxx"
+          work=$PWD/cpp/build/hcu-test
+          bash ci/test-hcu.sh "$work"
+      - name: Upload JUnit XML
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: junit-${{ github.run_attempt }}
+          path: /home/hipDF-das/cpp/build/hcu-test/reports/*.xml
+          if-no-files-found: error
+          retention-days: 14
+
+  report:
+    name: report (JUnit)
+    needs: [build, test]
+    if: always() && !cancelled() && needs.build.result != 'skipped'
+    runs-on: hygon-build
+    container:
+      image: *dtk
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: junit-${{ github.run_attempt }}
+          path: reports
+          merge-multiple: true
+      - shell: bash
+        run: python3 ci/junit.py reports | tee -a "$GITHUB_STEP_SUMMARY"

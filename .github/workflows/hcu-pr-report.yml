@@ -1,0 +1,86 @@
+# Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
+name: hipDF PR report
+
+on:
+  workflow_run:
+    workflows: [hipDF HCU]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  report:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)
+    runs-on: hygon-build
+    timeout-minutes: 10
+    container:
+      image: 10.16.1.152:5000/hcu/base/dtk:26.10-rockylinux8.6-py3.12@sha256:53a585e2d810c7f83245b3646cd1e13c0559d665a667deeaa4b876f24cc90f79
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Find the approved run and XML
+        id: source
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const run = context.payload.workflow_run
+            if (run.path !== '.github/workflows/hipdf-pr.yml') return
+            const params = {...context.repo, run_id: run.id}
+            const {data} = await github.rest.actions.listJobsForWorkflowRun(params)
+            if (!data.jobs.some(j => j.name === 'build' && j.conclusion !== 'skipped')) return
+            core.setOutput('publish', 'true')
+            const {data: files} = await github.rest.actions.listWorkflowRunArtifacts(params)
+            const xml = files.artifacts.find(a => a.name === 'junit-' + run.run_attempt && !a.expired)
+            if (xml) core.setOutput('artifact', xml.id)
+      # Only use code from the default branch, with XML outside the checkout.
+      - if: steps.source.outputs.artifact
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: ci/junit.py
+          sparse-checkout-cone-mode: false
+      - if: steps.source.outputs.artifact
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: junit-${{ github.event.workflow_run.run_attempt }}
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/xml
+      - name: Update the current PR
+        if: always() && steps.source.outputs.publish == 'true'
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          ARTIFACT: ${{ steps.source.outputs.artifact }}
+        with:
+          script: |
+            const run = context.payload.workflow_run
+            const repo = context.repo
+            if (!run.head_repository) return
+            const {data: pulls} = await github.rest.pulls.list({
+              ...repo, head: run.head_repository.owner.login + ':' + run.head_branch, state: 'open'
+            })
+            const matches = pulls.filter(p => p.head.sha === run.head_sha &&
+              p.head.repo?.id === run.head_repository.id)
+            if (matches.length !== 1) return
+            const issue_number = matches[0].number
+            const marker = '<!-- hipdf-hcu -->'
+            const artifact = process.env.ARTIFACT
+            let summary = 'No JUnit XML produced.'
+            if (artifact) {
+              const result = require('child_process').spawnSync('python3',
+                ['-I', 'ci/junit.py', process.env.RUNNER_TEMP + '/xml'], {encoding: 'utf8'})
+              summary = result.stdout?.trim() || 'JUnit XML could not be read.'
+              summary += ' [JUnit XML](' + run.html_url + '/artifacts/' + artifact + ')'
+            }
+            const body = [marker, '### hipDF HCU · ' + run.conclusion,
+              '[' + run.head_sha.slice(0, 8) + '](' + run.html_url + ')', summary].join('\n\n')
+            const comments = await github.paginate(github.rest.issues.listComments, {...repo, issue_number})
+            const old = comments.find(c => c.user.login === 'github-actions[bot]' && c.body.startsWith(marker))
+            if (old) await github.rest.issues.updateComment({...repo, comment_id: old.id, body})
+            else await github.rest.issues.createComment({...repo, issue_number, body})
